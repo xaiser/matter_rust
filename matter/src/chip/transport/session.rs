@@ -751,7 +751,7 @@ pub trait SessionBase: SessionBasePrivate {
 
     fn is_commissioning_session(&self) -> bool { false }
 
-    fn is_sescure_session(&self) -> bool {
+    fn is_secure_session(&self) -> bool {
         self.get_session_type() == SessionType::KSecure
     }
 

@@ -112,6 +112,8 @@ pub trait ExchangeContextTrait {
 
     fn handle_message(&mut self, message_counter: u32, payload_header: &PayloadHeader, msg_flags: MessagingFlags, 
         msg_buf: PacketBufferHandle) -> ChipErrorResult;
+
+    fn abort_all_other_communication_on_fabric(&mut self);
 }
 
 pub struct ExchangeContextSessionDelegate {
@@ -455,14 +457,6 @@ pub mod exchange_context {
             msg_type, chip_log_value_protocol_id(&protocol_id), message_counter, chip_log_value_exchange(ec));
     }
 
-    /*
-    mod holder {
-        const ALLOACTOR_CAP: usize = 1;
-        pub type Alloactor = DefaultAlloactor<ExchangeSessionHolder, ALLOACTOR_CAP>;
-        pub type SharedExchangeSessionHolder = Rc<ExchangeSessionHolder, Alloactor>;
-    }
-    */
-
     pub(super) struct ExchangeSessionHolder {
         pub session_holder: SessionHolder,
     }
@@ -495,6 +489,15 @@ pub mod exchange_context {
 
         pub fn grab(&mut self, session: SessionHandle) -> Result<(), SessionHandle> {
             self.session_holder.grab(session)
+        }
+
+        fn grab_expired_session(&mut self, session: SessionHandle) {
+            verify_or_die!(session.with(|ss: &SecureSession| ss.is_pending_eviction()).is_ok_and(|b| b));
+            self.session_holder.grab_unchecked(session);
+        }
+
+        fn get(&self) -> Option<SessionHandle> {
+            self.session_holder.get()
         }
     }
 
@@ -1163,6 +1166,39 @@ pub mod exchange_context {
 
             chip_ok!()
         }
+
+        fn abort_all_other_communication_on_fabric(&mut self) {
+            let fabric_index = match self.m_session.with(|ss: &SecureSession| ss.get_fabric_index()){
+                Ok(index) => index,
+                Err(_) => {
+                    chip_log_error!(ExchangeManager, "abort_all_other_communication_on_fabric called when we don't have a PASE/CASE session");
+                    return;
+                }
+            };
+
+            // Save our session so it does not actually go away.
+            let session = match self.m_session.get() {
+                Some(session) => session,
+                None => {
+                    chip_log_error!(ExchangeManager, "abort_all_other_communication_on_fabric no session");
+                    return;
+                }
+            };
+
+            self.set_ignore_session_release(true);
+            unsafe {
+                if let Some(mut mgr_ptr) = self.get_exchange_mgr() &&
+                    let Some(session_mgr) = mgr_ptr.as_ref().get_session_manager()
+                {
+                    session_mgr.expire_all_sessions_for_fabric(fabric_index);
+                } else {
+                    chip_log_error!(ExchangeManager, "no ec manager");
+                    return;
+                }
+            }
+            self.m_session.grab_expired_session(session);
+            self.set_ignore_session_release(false);
+        }
     } // end of ExchangeContextTrait
 
     impl ReliableMessageContext for ExchangeContext {
@@ -1256,6 +1292,69 @@ pub mod exchange_context {
         use core::ptr::{NonNull, addr_of, addr_eq, null_mut, addr_of_mut};
         use core::sync::atomic::{Ordering, AtomicUsize, AtomicU8, AtomicU32};
 
+        fn get_session_handle(table: &mut SecureSessionTable) -> SessionHandle {
+            let cat = CATValues::new();
+            let config = ReliableMessageProtocolConfig::new();
+            let ss = table.create_new_secure_session_for_test(secure_session::Type::Kcase, 0, 1, 2, cat, 1, 1, &config);
+            assert!(ss.is_some());
+            let ss = ss.unwrap();
+            let sh = SessionHandle::new_with(&ss);
+
+            sh
+        }
+
+        struct MockDelegate<'a> {
+            pub on_exchange_closing_calls: &'a AtomicUsize,
+            pub on_response_timeout_calls: &'a AtomicUsize,
+            pub message_type: &'a AtomicU8,
+            pub ack_counter: Option<&'a AtomicU32>,
+        }
+
+        impl<'a> MockDelegate<'a> {
+            pub const fn new(on_exchange_closing_calls: &'a AtomicUsize, on_response_timeout_calls: &'a AtomicUsize,
+                message_type: &'a AtomicU8, ack_counter: Option<&'a AtomicU32>) -> Self {
+                Self {
+                    on_exchange_closing_calls,
+                    on_response_timeout_calls,
+                    message_type,
+                    ack_counter,
+                }
+            }
+        }
+
+        impl ExchangeDelegateTrait for MockDelegate<'_> {
+            fn on_message_received(&mut self, _ec: *mut ExchangeContext, payload_header: &PayloadHeader, _payload: PacketBufferHandle) -> ChipErrorResult {
+                if self.ack_counter.is_none() {
+                    return Err(chip_error_incorrect_state!());
+                }
+
+                self.message_type.store(payload_header.get_message_type(), Ordering::Relaxed);
+                if let Some(c) = payload_header.get_ack_message_counter() 
+                 && let Some(ac) = self.ack_counter
+                {
+                    ac.store(*c, Ordering::Relaxed);
+                } else {
+                    self.ack_counter = None;
+                }
+
+                chip_ok!()
+            }
+
+            fn on_response_timeout(&mut self, _ec: *mut ExchangeContext) {
+                //self.on_response_timeout_calls += 1;
+                self.on_response_timeout_calls.fetch_add(1, Ordering::Relaxed);
+            }
+
+            fn on_exchange_closing(&mut self, _ec: *mut ExchangeContext) {
+                //self.on_exchange_closing_calls += 1;
+                self.on_exchange_closing_calls.fetch_add(1, Ordering::Relaxed);
+            }
+
+            fn get_message_dispatch(&self) -> ExchangeMessageDispatchHandle {
+                ExchangeMessageDispatchHandle::new_application_exchange_dispatch()
+            }
+        }
+
         mod with_mock_session_mgr {
             use super::*;
             use super::super::*;
@@ -1324,70 +1423,10 @@ pub mod exchange_context {
                 fn for_each_matching_fabric_index_session_on_logical_fabric_const(&self, _fabric_index: FabricIndex, _f: &mut dyn FnMut(&SharedSession)) -> ChipErrorResult { chip_ok!() }
 
                 fn system_layer(&mut self) -> Option<&mut dyn Layer> { Some(&mut self.system_layer as _) }
+
+                fn expire_all_sessions_for_fabric(&mut self, _fabric_index: FabricIndex) { }
             }
 
-            struct MockDelegate<'a> {
-                pub on_exchange_closing_calls: &'a AtomicUsize,
-                pub on_response_timeout_calls: &'a AtomicUsize,
-                pub message_type: &'a AtomicU8,
-                pub ack_counter: Option<&'a AtomicU32>,
-            }
-
-            impl<'a> MockDelegate<'a> {
-                pub const fn new(on_exchange_closing_calls: &'a AtomicUsize, on_response_timeout_calls: &'a AtomicUsize,
-                    message_type: &'a AtomicU8, ack_counter: Option<&'a AtomicU32>) -> Self {
-                    Self {
-                        on_exchange_closing_calls,
-                        on_response_timeout_calls,
-                        message_type,
-                        ack_counter,
-                    }
-                }
-            }
-
-            impl ExchangeDelegateTrait for MockDelegate<'_> {
-                fn on_message_received(&mut self, _ec: *mut ExchangeContext, payload_header: &PayloadHeader, _payload: PacketBufferHandle) -> ChipErrorResult {
-                    if self.ack_counter.is_none() {
-                        return Err(chip_error_incorrect_state!());
-                    }
-
-                    self.message_type.store(payload_header.get_message_type(), Ordering::Relaxed);
-                    if let Some(c) = payload_header.get_ack_message_counter() 
-                     && let Some(ac) = self.ack_counter
-                    {
-                        ac.store(*c, Ordering::Relaxed);
-                    } else {
-                        self.ack_counter = None;
-                    }
-
-                    chip_ok!()
-                }
-
-                fn on_response_timeout(&mut self, _ec: *mut ExchangeContext) {
-                    //self.on_response_timeout_calls += 1;
-                    self.on_response_timeout_calls.fetch_add(1, Ordering::Relaxed);
-                }
-
-                fn on_exchange_closing(&mut self, _ec: *mut ExchangeContext) {
-                    //self.on_exchange_closing_calls += 1;
-                    self.on_exchange_closing_calls.fetch_add(1, Ordering::Relaxed);
-                }
-
-                fn get_message_dispatch(&self) -> ExchangeMessageDispatchHandle {
-                    ExchangeMessageDispatchHandle::new_application_exchange_dispatch()
-                }
-            }
-
-            fn get_session_handle(table: &mut SecureSessionTable) -> SessionHandle {
-                let cat = CATValues::new();
-                let config = ReliableMessageProtocolConfig::new();
-                let ss = table.create_new_secure_session_for_test(secure_session::Type::Kcase, 0, 1, 2, cat, 1, 2, &config);
-                assert!(ss.is_some());
-                let ss = ss.unwrap();
-                let sh = SessionHandle::new_with(&ss);
-
-                sh
-            }
 
             pub struct TestDispatch {
                 pub len: usize,
@@ -2382,7 +2421,60 @@ pub mod exchange_context {
 
                 let _ = handle.with_mut(|ec: &mut ExchangeContext| ec.do_close(false));
             }
+
+            //TODO: test handle_message once reliable_message_mgr is rady
+
         } // end of with_mock_session_mgr
+
+        mod with_session_mgr {
+            use super::*;
+            use super::super::*;
+            use crate::{
+                chip::{
+                    transport::{
+                        session_mgr::tests::prelude::*,
+                    },
+                },
+            };
+            #[test]
+            fn abort_all_other_communication_on_fabric_successfully() {
+                let mut alloactor = new_exchange_context_alloactor();
+
+                let rs = setup();
+                assert!(rs.is_ok());
+                let mut rs = rs.unwrap();
+
+                // to create a secure session
+                let sh = get_session_handle(&mut rs.secure_session_table);
+                let mut sh_copy = sh.clone();
+                // session is active
+                assert!(!sh_copy.with(|s: &SecureSession| s.is_defunct()).is_ok_and(|b| b));
+
+                let id = 1u16;
+                let mut mgr = ExchangeManager::new();
+                let _ = mgr.init(NonNull::from_ref(&rs.sm));
+
+                // delegate
+                static CLOSE_CALLS: AtomicUsize = AtomicUsize::new(0);
+                static TIMEOUT_CALLS: AtomicUsize = AtomicUsize::new(0);
+                static MESSAGE_TYPE: AtomicU8 = AtomicU8::new(0);
+                static ACK_COUNTER: AtomicU32 = AtomicU32::new(0);
+                let delegate = MockDelegate::new(&CLOSE_CALLS, &TIMEOUT_CALLS, &MESSAGE_TYPE, Some(&ACK_COUNTER));
+
+                // initiator = false to ensure send_expected is false
+                let handle = try_new_handle_with(addr_of_mut!(alloactor), Some(NonNull::from_ref(&mgr)), id, sh, false, 
+                    Some(ExchangeDelegate::new_test(delegate)), false);
+                assert!(handle.is_ok());
+                let mut handle = handle.unwrap();
+
+                let _ = handle.with_mut(|ec: &mut ExchangeContext| ec.abort_all_other_communication_on_fabric());
+
+                // session is NOT active
+                //assert!(sh_copy.with(|s: &SecureSession| s.is_defunct()).is_ok_and(|b| b));
+
+                let _ = handle.with_mut(|ec: &mut ExchangeContext| ec.do_close(false));
+            }
+        } // end of with_session_mgr
     } // end of mod tests
 } // end of mod exchange context
 

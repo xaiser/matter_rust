@@ -225,6 +225,8 @@ pub trait SessionManagerTrait{
     fn for_each_matching_fabric_index_session_on_logical_fabric_const(&self, fabric_index: FabricIndex, f: &mut dyn FnMut(&SharedSession)) -> ChipErrorResult;
 
     fn system_layer(&mut self) -> Option<&mut dyn Layer>;
+
+    fn expire_all_sessions_for_fabric(&mut self, fabric_index: FabricIndex);
 }
 
 pub struct SessionManager<'d, Dep: Dependencies<'d> + 'd>
@@ -923,14 +925,6 @@ impl<'d, Dep: Dependencies<'d> + 'd> SessionManager<'d, Dep>
     pub fn expire_all_sessions(&mut self, node: &ScopedNodeId) {
         chip_log_detail!(Inet, "Expireing all sessions for node {}!!", node);
         self.for_each_matching_session(node, &mut |shared_session| {
-            let handle = SessionHandle::new_with(shared_session);
-            mark_for_evication(handle);
-        });
-    }
-
-    pub fn expire_all_sessions_for_fabric(&mut self, fabric_index: FabricIndex) {
-        chip_log_detail!(Inet, "Expireing all sessions for fabric 0x{:x}!!", fabric_index);
-        self.for_each_matching_fabric_index_session(fabric_index, &mut |shared_session| {
             let handle = SessionHandle::new_with(shared_session);
             mark_for_evication(handle);
         });
@@ -1966,6 +1960,14 @@ impl<'d, Dep: Dependencies<'d> + 'd> SessionManagerTrait for SessionManager<'d, 
             self.m_system_layer.as_mut().and_then(|mut p| Some(p.as_mut() as _))
         }
     }
+
+    fn expire_all_sessions_for_fabric(&mut self, fabric_index: FabricIndex) {
+        chip_log_detail!(Inet, "Expireing all sessions for fabric 0x{:x}!!", fabric_index);
+        self.for_each_matching_fabric_index_session(fabric_index, &mut |shared_session| {
+            let handle = SessionHandle::new_with(shared_session);
+            mark_for_evication(handle);
+        });
+    }
 }
 
 pub mod message_packet_buffer {
@@ -2218,19 +2220,19 @@ pub mod tests {
 
     #[allow(dead_code)]
     pub struct Resource<'a> {
-        system: *mut crate::chip::system::LayerImpl,
-        end_point_mgr: TestEndPointManager,
-        transport_mgr: TestTransportMgr<'a>,
-        message_counter_manager: TestMessageCounterMgr,
-        pa: TestPersistentStorage,
-        table: TestFabricTable<'a>,
-        session_key_store: TestSKS,
-        group_data: TestGroupDataProvider,
-        sm: TestSessionManager<'a>,
-        pos: OCS,
-        ks: OK,
-        secure_session_table: SecureSessionTable,
-        unauthenticated_session_table: UnauthenticatedSessionTable,
+        pub system: *mut crate::chip::system::LayerImpl,
+        pub end_point_mgr: TestEndPointManager,
+        pub transport_mgr: TestTransportMgr<'a>,
+        pub message_counter_manager: TestMessageCounterMgr,
+        pub pa: TestPersistentStorage,
+        pub table: TestFabricTable<'a>,
+        pub session_key_store: TestSKS,
+        pub group_data: TestGroupDataProvider,
+        pub sm: TestSessionManager<'a>,
+        pub pos: OCS,
+        pub ks: OK,
+        pub secure_session_table: SecureSessionTable,
+        pub unauthenticated_session_table: UnauthenticatedSessionTable,
     }
 
     pub fn setup<'a>() -> Result<Resource<'a> , ChipError>
