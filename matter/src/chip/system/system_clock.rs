@@ -1,6 +1,7 @@
 pub type Seconds32 = core::time::Duration;
 pub type Milliseconds16 = core::time::Duration;
 pub type Milliseconds32 = core::time::Duration;
+pub type Milliseconds64 = core::time::Duration;
 pub type Milliseconds = core::time::Duration;
 pub type Micsoseconds = core::time::Duration;
 pub type Timeout = core::time::Duration;

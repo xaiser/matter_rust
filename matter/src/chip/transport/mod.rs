@@ -17,5 +17,6 @@ pub mod tracing_structs;
 pub(super) mod secure_message_codec;
 pub mod session_message_counter;
 pub mod session_delegate;
+pub mod session_update_delegate;
 
 pub use raw::peer_address::PeerAddress;

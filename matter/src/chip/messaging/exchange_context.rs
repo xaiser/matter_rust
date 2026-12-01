@@ -2445,8 +2445,8 @@ pub mod exchange_context {
                 let mut rs = rs.unwrap();
 
                 // to create a secure session
-                let sh = get_session_handle(&mut rs.secure_session_table);
-                let mut sh_copy = sh.clone();
+                let sh = get_session_handle(rs.sm.get_secure_sessions());
+                let sh_copy = sh.clone();
                 // session is active
                 assert!(!sh_copy.with(|s: &SecureSession| s.is_defunct()).is_ok_and(|b| b));
 
@@ -2470,7 +2470,44 @@ pub mod exchange_context {
                 let _ = handle.with_mut(|ec: &mut ExchangeContext| ec.abort_all_other_communication_on_fabric());
 
                 // session is NOT active
-                //assert!(sh_copy.with(|s: &SecureSession| s.is_defunct()).is_ok_and(|b| b));
+                assert!(sh_copy.with(|s: &SecureSession| s.is_pending_eviction()).is_ok_and(|b| b));
+
+                let _ = handle.with_mut(|ec: &mut ExchangeContext| ec.do_close(false));
+            }
+
+            #[test]
+            fn abort_all_other_communication_on_fabric_not_secure_session() {
+                let mut alloactor = new_exchange_context_alloactor();
+
+                let rs = setup();
+                assert!(rs.is_ok());
+                let mut rs = rs.unwrap();
+
+                // to create a non-secure session
+                let config = ReliableMessageProtocolConfig::new();
+                let peer_address = PeerAddress::new_addr_type(IPAddress::ANY, peer_address::Type::KUdp);
+                let sh = rs.sm.create_unauthenticated_session(&peer_address, &config);
+                assert!(sh.is_some());
+                let sh = sh.unwrap();
+
+                let id = 1u16;
+                let mut mgr = ExchangeManager::new();
+                let _ = mgr.init(NonNull::from_ref(&rs.sm));
+
+                // delegate
+                static CLOSE_CALLS: AtomicUsize = AtomicUsize::new(0);
+                static TIMEOUT_CALLS: AtomicUsize = AtomicUsize::new(0);
+                static MESSAGE_TYPE: AtomicU8 = AtomicU8::new(0);
+                static ACK_COUNTER: AtomicU32 = AtomicU32::new(0);
+                let delegate = MockDelegate::new(&CLOSE_CALLS, &TIMEOUT_CALLS, &MESSAGE_TYPE, Some(&ACK_COUNTER));
+
+                // initiator = false to ensure send_expected is false
+                let handle = try_new_handle_with(addr_of_mut!(alloactor), Some(NonNull::from_ref(&mgr)), id, sh, false, 
+                    Some(ExchangeDelegate::new_test(delegate)), false);
+                assert!(handle.is_ok());
+                let mut handle = handle.unwrap();
+
+                let _ = handle.with_mut(|ec: &mut ExchangeContext| ec.abort_all_other_communication_on_fabric());
 
                 let _ = handle.with_mut(|ec: &mut ExchangeContext| ec.do_close(false));
             }
