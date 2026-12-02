@@ -1,45 +1,87 @@
 use crate::{
     chip::{
+        chip_lib::{
+            core::{
+                chip_config::CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS,
+            },
+        },
         messaging::{
             reliable_message_context::ReliableMessageContext,
+            exchange_context::{
+                ExchangeContext, ExchangeContextHandle as ExchangeHandle,
+                Access,
+            },
+        },
+        transport::{
+            session_mgr::{
+                EncryptedPacketBufferHandle,
+            },
+        },
+        system::{
+            system_clock::{
+                Timestamp,
+            },
         },
     },
     chip_static_assert,
+
+    chip_internal_log,
+    chip_internal_log_impl,
+    chip_log_error,
 };
+
 use core::time::Duration;
 use core::ptr::NonNull;
+use core::str::FromStr;
 
 // TODO: make this config-able
 static ADDITIONAL_MRP_BACKOFF_TIME: Duration = Duration::from_millis(1);
 
-pub struct ReliableMessageMgr;
-
 /*
-pub mod shared {
-    use super::ReliableMessageMgr;
-    use core::cell::{RefCell, Ref, RefMut};
-    pub struct SharedReliableMessageMgr<'a> {
-        m_inner: &'a RefCell<ReliableMessageMgr>,
-    }
+ *    This class is part of the CHIP Reliable Messaging Protocol and is used
+ *    to keep track of CHIP messages that have been sent and are expecting an
+ *    acknowledgment back. If the acknowledgment is not received within a
+ *    specific timeout, the message would be retransmitted from this table.
+ *
+ */
+pub(super) struct RetransTableEntry {
+    pub(super) ec: ExchangeHandle,                        /* The context for the stored CHIP message. */
+    pub(super) retained_buf: EncryptedPacketBufferHandle,  /* The packet buffer holding the CHIP message. */
+    pub(super) next_retrans_time: Timestamp, /* A counter representing the next retransmission time for the message. */
+    /* The number of times we have tried to send this entry, including both successfully and failure send. */
+    pub(super) send_count: u8,                        
 
-    impl SharedReliableMessageMgr<'_> {
-        pub fn new(&self, mgr: &'_ RefCell<ReliableMessageMgr>) -> Self {
-            Self {
-                m_inner: mgr,
-            }
-        }
+    #[cfg(feature="chip_config_mrp_analytics_enabled")]
+    pub(super) initial_sent_time: Timestamp /* Timestamp when the initial message was sent */
+}
 
-        pub fn get(&self) -> Ref<'_, ReliableMessageMgr> {
-            self.m_inner.borrow()
-        }
+impl RetransTableEntry {
+    pub fn new(mut ec_handle: ExchangeHandle) -> Self {
+        let _ = ec_handle.with_mut(|ec: &mut ExchangeContext| {
+            ec.set_waiting_for_ack(true)
+        }).inspect_err(|_| chip_log_error!(ExchangeManager, "cannot access ec in retrans entry creation"));
 
-        pub fn get_mut(&self) -> RefMut<'_, ReliableMessageMgr> {
-            self.m_inner.borrow_mut()
+        Self {
+            ec: ec_handle,
+            retained_buf: EncryptedPacketBufferHandle::default(),
+            next_retrans_time: Timestamp::default(),
+            send_count: 0,
+
+            #[cfg(feature="chip_config_mrp_analytics_enabled")]
+            initial_sent_time: Timestamp::default(),
         }
     }
 }
-//pub type SharedReliableMessageMgr = shared::SharedReliableMessageMgr<'static>;
-*/
+
+impl Drop for RetransTableEntry {
+    fn drop(&mut self) {
+        let _ = self.ec.with_mut(|ec: &mut ExchangeContext| {
+            ec.set_waiting_for_ack(false)
+        });
+    }
+}
+
+pub struct ReliableMessageMgr;
 
 pub type SharedReliableMessageMgr = NonNull<ReliableMessageMgr>;
 

@@ -30,7 +30,7 @@ mockall = "0.13"
 
 [features]
 default = ["chip_error_logging", "chip_progress_logging", "chip_detail_logging", "chip_automation_logging", "chip_with_fault_injection", "chip_config_sha256_context_align_8",
-"matter_tracing_enabled"]
+"matter_tracing_enabled", "chip_config_mrp_analytics_enabled"]
 panic_handler = []
 chip_config_error_source = []
 chip_log_filtering = []
@@ -45,3 +45,4 @@ chip_stack_lock_tracking_enabled = []
 matter_tracing_enabled = []
 chip_config_is_platform_error_non_critical = []
 chip_exchange_context_detail_logging = []
+chip_config_mrp_analytics_enabled = []

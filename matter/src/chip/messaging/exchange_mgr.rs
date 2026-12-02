@@ -5,6 +5,7 @@ pub mod exchange_manager {
                 reliable_message_mgr::{
                     SharedReliableMessageMgr, ReliableMessageMgr,
                 },
+                exchange_context::ExchangeContext,
             },
             transport::session_mgr::{
                 //SessionManagerGetter,
@@ -17,6 +18,51 @@ pub mod exchange_manager {
     };
 
     use core::ptr::NonNull;
+
+    /*
+    pub mod context_pool {
+        use super::ExchangeContext;
+
+        use crate::{
+            chip::{
+                messaging::{
+                    exchange_context::shared::Alloactor as Pool,
+                },
+                chip_lib::{
+                    core::reference_counted::rc::{DefaultAlloactor, Rc},
+                    support::{
+                        pool::ObjectPool,
+                        iterators::Loop,
+                    },
+                },
+            },
+        };
+
+        use core::cell::RefCell;
+
+        const ALLOACTOR_CAP: usize = 1;
+        pub type Alloactor = DefaultAlloactor<RefCell<Pool>, ALLOACTOR_CAP>;
+        pub type SharedPool = Rc<RefCell<Pool>, Alloactor>;
+
+        pub fn new() -> Alloactor {
+            Alloactor::new()
+        }
+
+        pub fn execute_for_all_context<F>(pool: &SharedPool, mut f: F)
+        where
+            F: FnOnce(*mut ExchangeContext) + FnMut(*mut ExchangeContext),
+        {
+            if let Ok(pool) = pool.try_borrow_mut() {
+                pool.for_each_active_object(|e: *mut RefCell<ExchangeContext>| {
+                    //f(e);
+                    Loop::Continue
+                });
+            }
+        }
+    }
+
+    pub use context_pool::SharedPool as ContextPool;
+    */
 
     pub struct ExchangeManager<'a> {
         m_reliable_message_mgr: ReliableMessageMgr,

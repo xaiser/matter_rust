@@ -241,7 +241,7 @@ pub mod shared {
     use core::cell::RefCell;
     use core::ptr::NonNull;
 
-    const ALLOACTOR_CAP: usize = 10;
+    const ALLOACTOR_CAP: usize = crate::chip::chip_lib::core::chip_config::CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS;
     pub type Alloactor = DefaultAlloactor<RefCell<ExchangeContext>, ALLOACTOR_CAP>;
     pub type SharedExchangeContext = Rc<RefCell<ExchangeContext>, Alloactor>;
     pub type WeakSharedExchangeContext = Weak<RefCell<ExchangeContext>, Alloactor>;
@@ -2515,3 +2515,5 @@ pub mod exchange_context {
     } // end of mod tests
 } // end of mod exchange context
 
+pub use exchange_context::ExchangeContext;
+pub use shared::ExchangeContextHandle;
