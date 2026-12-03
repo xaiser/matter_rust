@@ -8,8 +8,8 @@ use crate::{
         messaging::{
             reliable_message_context::ReliableMessageContext,
             exchange_context::{
-                ExchangeContext, ExchangeContextHandle as ExchangeHandle,
-                Access,
+                ExchangeContext, ExchangeContextHandle as ExchangeHandle, Access, WeakExchangeContextHandle,
+                ExchangeContextTrait,
             },
         },
         transport::{
@@ -69,6 +69,37 @@ impl RetransTableEntry {
 
             #[cfg(feature="chip_config_mrp_analytics_enabled")]
             initial_sent_time: Timestamp::default(),
+        }
+    }
+}
+
+pub(super) struct ExchangeContexetPool {
+    pub(super) m_context_pool: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
+}
+
+impl ExchangeContexetPool {
+    pub const fn new() -> Self {
+        Self {
+            m_context_pool: [const { None }; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
+        }
+    }
+
+    pub fn new_with(pool: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS]) -> Self {
+        Self {
+            m_context_pool: pool,
+        }
+    }
+
+    pub fn for_each_active_object<F, A: ReliableMessageContext>(&mut self, f: F)
+        where
+            F: FnOnce(*const A) + FnMut(*const A)
+    {
+        for option_weak_ec in &self.m_context_pool {
+            if let Some(weak_ec) = option_weak_ec &&
+                let Ok(rc) = weak_ec.with(|ec: &ExchangeContext| ec.get_reliable_message_context())
+            {
+                f(rc)
+            }
         }
     }
 }

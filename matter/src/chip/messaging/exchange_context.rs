@@ -100,7 +100,7 @@ pub trait ExchangeContextTrait {
 
     fn dump_to_log(&self);
 
-    fn get_reliable_messaeg_context(&self) -> *const impl ReliableMessageContext;
+    fn get_reliable_message_context(&self) -> *const impl ReliableMessageContext;
 
     fn notify_response_timeout(&mut self, close_if_needed: bool);
 
@@ -970,7 +970,7 @@ pub mod exchange_context {
             }
         }
 
-        fn get_reliable_messaeg_context(&self) -> *const impl ReliableMessageContext {
+        fn get_reliable_message_context(&self) -> *const impl ReliableMessageContext {
             self as _
         }
 
@@ -2516,4 +2516,4 @@ pub mod exchange_context {
 } // end of mod exchange context
 
 pub use exchange_context::ExchangeContext;
-pub use shared::ExchangeContextHandle;
+pub use shared::{ExchangeContextHandle, WeakExchangeContextHandle};
