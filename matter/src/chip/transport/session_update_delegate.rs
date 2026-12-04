@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use crate::{
     chip::{
         ScopedNodeId,
@@ -17,7 +18,7 @@ pub trait SessionUpdateDelegateTrait {
 }
 
 // TODO: remove this once we have the implementation
-struct Stub;
+pub struct Stub;
 
 impl SessionUpdateDelegateTrait for Stub {
     fn update_peer_address(&mut self, _peer_id: ScopedNodeId) {}

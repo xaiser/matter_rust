@@ -201,9 +201,11 @@ pub trait Dependencies<'d> {
     type MessageCounterManager: MessageCounterManagerInterface + 'd;
 }
 
+/*
 pub struct SessoinManagerHandle<'a> {
     m_inner: NonNull<dyn SessionManagerTrait + 'a>,
 }
+*/
 
 pub trait SessionManagerTrait{
     fn fabric_removed(&mut self, fabric_index: FabricIndex);
@@ -1957,7 +1959,7 @@ impl<'d, Dep: Dependencies<'d> + 'd> SessionManagerTrait for SessionManager<'d, 
 
     fn system_layer(&mut self) -> Option<&mut dyn Layer> {
         unsafe {
-            self.m_system_layer.as_mut().and_then(|mut p| Some(p.as_mut() as _))
+            self.m_system_layer.as_mut().and_then(|p| Some(p.as_mut() as _))
         }
     }
 

@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use crate::{
     chip::{
         transport::{
@@ -17,9 +18,11 @@ use crate::{
         protocols,
     },
     ChipErrorResult, chip_ok,
+    /*
     chip_error_internal,
     chip_core_error,
     chip_sdk_error,
+    */
 };
 
 pub trait ExchangeMessageDispatch {
@@ -35,7 +38,7 @@ pub trait ExchangeMessageDispatch {
         true
     }
 
-    fn message_permitted(&self, protocol: protocols::Id, the_type: u8) -> bool {
+    fn message_permitted(&self, _protocol: protocols::Id, _the_type: u8) -> bool {
         true
     }
 }

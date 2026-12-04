@@ -25,7 +25,7 @@ use crate::{
     },
     ChipErrorResult, chip_ok,
     chip_error_no_memory,
-    chip_error_internal,
+    //chip_error_internal,
     chip_core_error,
     chip_sdk_error,
 

@@ -63,11 +63,13 @@ mod session_handle {
             chip_lib::{
                 core::reference_counted::rc::{DefaultAlloactor, Rc, Weak},
             },
+            /*
             transport::{
                 unauthenticated_session::{self, UnauthenticatedSession},
                 secure_session::{self, SecureSession},
                 group_session::{self, IncomingGroupSession, OutgoingGroupSession},
             },
+            */
         }
     };
 

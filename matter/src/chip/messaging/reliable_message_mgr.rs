@@ -74,31 +74,32 @@ impl RetransTableEntry {
 }
 
 pub(super) struct ExchangeContexetPool {
-    pub(super) m_context_pool: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
+    pub(super) inner: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
 }
 
 impl ExchangeContexetPool {
     pub const fn new() -> Self {
         Self {
-            m_context_pool: [const { None }; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
+            inner: [const { None }; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
         }
     }
 
     pub fn new_with(pool: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS]) -> Self {
         Self {
-            m_context_pool: pool,
+            inner: pool,
         }
     }
 
-    pub fn for_each_active_object<F, A: ReliableMessageContext>(&mut self, f: F)
+    pub fn for_each_active_object<F>(&mut self, mut f: F)
         where
-            F: FnOnce(*const A) + FnMut(*const A)
+            F: FnOnce(&mut ExchangeContext) + FnMut(&mut ExchangeContext)
     {
-        for option_weak_ec in &self.m_context_pool {
-            if let Some(weak_ec) = option_weak_ec &&
-                let Ok(rc) = weak_ec.with(|ec: &ExchangeContext| ec.get_reliable_message_context())
+        for option_weak_ec in &mut self.inner {
+            if let Some(weak_ec) = option_weak_ec
             {
-                f(rc)
+                let _ = weak_ec.with_mut(|ec: &mut ExchangeContext| {
+                    f(ec)
+                });
             }
         }
     }
@@ -112,13 +113,17 @@ impl Drop for RetransTableEntry {
     }
 }
 
-pub struct ReliableMessageMgr;
+pub struct ReliableMessageMgr {
+    m_context_pool: ExchangeContexetPool,
+}
 
 pub type SharedReliableMessageMgr = NonNull<ReliableMessageMgr>;
 
 impl ReliableMessageMgr {
     pub const fn new() -> Self {
-        Self
+        Self {
+            m_context_pool: ExchangeContexetPool::new(),
+        }
     }
     /*
      *  Iterate through active exchange contexts and retrans table entries. Clear the entry matching

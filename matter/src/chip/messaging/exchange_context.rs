@@ -2,7 +2,7 @@ use crate::{
     chip::{
         system::{
             system_packet_buffer::PacketBufferHandle,
-            system_layer::TimerCallbackContext,
+            //system_layer::TimerCallbackContext,
             system_clock::{
                 Timeout,
             },
@@ -13,12 +13,14 @@ use crate::{
         messaging::{
             exchange_mgr::ExchangeManager,
             exchange_delegate::ExchangeDelegate,
+            /*
             exchange_message_dispatch::{
                 ExchangeMessageDispatchHandle,
                 ExchangeMessageDispatch,
             },
             reliable_message_mgr::SharedReliableMessageMgr,
-            reliable_message_context::{ReliableMessageContext, BaseReliableMessageContext, MessageFlags as Flags},
+            */
+            reliable_message_context::{ReliableMessageContext, MessageFlags as Flags},
             flags::{SendMessageFlags as SendFlags, MessageFlags as MessagingFlags},
         },
         transport::{
@@ -128,12 +130,14 @@ impl ExchangeContextSessionDelegate {
         }
     }
 
+    /*
     pub(super) fn new_with_hanele(weak_ec: shared::WeakExchangeContextHandle) -> Self 
     {
         Self {
             m_ec: weak_ec,
         }
     }
+    */
 }
 
 impl SessionDelegateTrait for ExchangeContextSessionDelegate {
@@ -232,12 +236,14 @@ pub mod shared {
                 },
             },
         },
+        /*
         chip_internal_log,
         chip_internal_log_impl,
         chip_log_error,
+        */
     };
 
-    use core::str::FromStr;
+    //use core::str::FromStr;
     use core::cell::RefCell;
     use core::ptr::NonNull;
 
@@ -258,7 +264,7 @@ pub mod shared {
         let ec = ExchangeContext::new_with(em, exchange_id, session.clone(), initiator, delegate, is_ephemeral_exchange);
         let sec = try_new_shared(ec, allocator)?;
 
-        let mut holder = ExchangeSessionHolder::new_with(&sec);
+        let holder = ExchangeSessionHolder::new_with(&sec);
 
         // We cannot grab here as we will move the holder later, keep this commented out code to
         // explain the difference between this implement and the original code.
@@ -301,7 +307,7 @@ pub mod shared {
     }
 
     impl Access for WeakExchangeContextHandle {
-        fn with<R>(&self, mut f: impl FnOnce(&ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with<R>(&self, f: impl FnOnce(&ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Some(shared_handle) = self.ec.upgrade() {
                 if let Ok(handle) = shared_handle.try_borrow() {
                     return Ok(f(&(*handle)));
@@ -313,7 +319,7 @@ pub mod shared {
             }
         }
 
-        fn with_mut<R>(&mut self, mut f: impl FnOnce(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with_mut<R>(&mut self, f: impl FnOnce(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Some(shared_handle) = self.ec.upgrade() {
                 if let Ok(mut handle) = shared_handle.try_borrow_mut() {
                     return Ok(f(&mut (*handle)));
@@ -339,7 +345,7 @@ pub mod shared {
     }
 
     impl Access for ExchangeContextHandle {
-        fn with<R>(&self, mut f: impl FnOnce(&ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with<R>(&self, f: impl FnOnce(&ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Ok(handle) = self.ec.try_borrow() {
                 return Ok(f(&(*handle)));
             } else {
@@ -347,7 +353,7 @@ pub mod shared {
             }
         }
 
-        fn with_mut<R>(&mut self, mut f: impl FnOnce(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with_mut<R>(&mut self, f: impl FnOnce(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Ok(mut handle) = self.ec.try_borrow_mut() {
                 return Ok(f(&mut (*handle)));
             } else {
@@ -370,7 +376,7 @@ pub mod exchange_context {
     use super::{
         ExchangeContextTrait, ExchangeContextSessionDelegate,
         shared::{
-            WeakSharedExchangeContext, SharedExchangeContext
+            SharedExchangeContext
         }
     };
     use crate::{
@@ -378,18 +384,16 @@ pub mod exchange_context {
             chip_lib::{
                 support::{
                     logging::text_only_logging::{
-                        chip_log_value_exchange_id, chip_log_option_non_null, chip_log_value_protocol_id,
+                        chip_log_value_exchange_id, chip_log_value_protocol_id,
                         chip_log_value_exchange,
                     },
                 },
             },
-            protocols::{
-                self, protocols::MessageTypeTrait,
-            },
+            protocols,
             system::{
                 system_packet_buffer::PacketBufferHandle,
-                system_layer::{Layer, TimerCallbackContext},
-                LayerImpl,
+                system_layer::TimerCallbackContext,
+                //LayerImpl,
                 system_clock::{
                     Timeout,
                 },
@@ -410,7 +414,7 @@ pub mod exchange_context {
             },
             transport::{
                 raw::{
-                    message_header::{self, PacketHeader, PayloadHeader},
+                    message_header::{PacketHeader, PayloadHeader},
                 },
                 session::{
                     SessionHolder, SessionHandle,
@@ -418,13 +422,13 @@ pub mod exchange_context {
                 },
                 secure_session::SecureSession,
                 session_delegate::{
-                    SessionDelegateTrait, SessionDelegate,
+                    SessionDelegate
                 },
             },
             platform::assert_chip_stack_locked_by_current_thread,
         },
         ChipErrorResult, chip_ok,
-        chip_error_invalid_argument,
+        //chip_error_invalid_argument,
         chip_error_internal,
         chip_error_incorrect_state,
         chip_error_missing_secure_session,
@@ -444,10 +448,10 @@ pub mod exchange_context {
     use crate::chip_log_detail;
 
     use core::str::FromStr;
-    use core::ptr::{self, NonNull};
-    use core::cell::{Ref, RefMut};
+    use core::ptr::NonNull;
+    //use core::cell::{Ref, RefMut};
 
-    use bitflags::Flags as BitFlags;
+    //use bitflags::Flags as BitFlags;
 
     fn default_on_message_received(ec: &ExchangeContext, protocol_id: protocols::Id, msg_type: u8, message_counter: u32,
         _payload: PacketBufferHandle)
@@ -1187,7 +1191,7 @@ pub mod exchange_context {
 
             self.set_ignore_session_release(true);
             unsafe {
-                if let Some(mut mgr_ptr) = self.get_exchange_mgr() &&
+                if let Some(mgr_ptr) = self.get_exchange_mgr() &&
                     let Some(session_mgr) = mgr_ptr.as_ref().get_session_manager()
                 {
                     session_mgr.expire_all_sessions_for_fabric(fabric_index);
@@ -1262,7 +1266,7 @@ pub mod exchange_context {
                 },
                 transport::{
                     raw::{
-                        message_header::PayloadHeader,
+                        message_header::{self, PayloadHeader},
                         peer_address::{self, PeerAddress},
                     },
                     secure_session_table::SecureSessionTable,
@@ -1289,7 +1293,7 @@ pub mod exchange_context {
             chip_core_error, chip_sdk_error,
         };
 
-        use core::ptr::{NonNull, addr_of, addr_eq, null_mut, addr_of_mut};
+        use core::ptr::{self, NonNull, addr_of, addr_eq, null_mut, addr_of_mut};
         use core::sync::atomic::{Ordering, AtomicUsize, AtomicU8, AtomicU32};
 
         fn get_session_handle(table: &mut SecureSessionTable) -> SessionHandle {
