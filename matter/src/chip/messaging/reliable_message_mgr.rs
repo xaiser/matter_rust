@@ -21,6 +21,8 @@ use crate::{
             system_clock::{
                 Timestamp,
             },
+            system_layer::Layer,
+            LayerImpl,
         },
     },
     chip_static_assert,
@@ -73,6 +75,133 @@ impl RetransTableEntry {
     }
 }
 
+mod retrans_table {
+    use super::RetransTableEntry;
+    use crate::{
+        chip::{
+            chip_lib::{
+                core::reference_counted::rc::{DefaultAlloactor, Rc},
+                support::{
+                    iterators::Loop,
+                },
+            },
+            messaging::{
+                reliable_message_protocol_config::CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE,
+            },
+        }
+    };
+    use core::cell::RefCell;
+    use core::ptr::addr_of_mut;
+
+    const ALLOACTOR_CAP: usize = CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE;
+    type Alloactor = DefaultAlloactor<RefCell<RetransTableEntry>, ALLOACTOR_CAP>;
+    type SharedEntry = Rc<RefCell<RetransTableEntry>, Alloactor>;
+
+    #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+    pub enum EntryAccessError {
+        Deny,
+    }
+
+    pub trait EntryAccess {
+        fn with<R>(&self, f: impl Fn(&RetransTableEntry) -> R) -> Result<R, EntryAccessError>;
+        fn with_mut<R>(&mut self, f: impl Fn(&mut RetransTableEntry) -> R) -> Result<R, EntryAccessError>;
+    }
+
+    fn try_new_shared(entry: RetransTableEntry, alloactor: * mut Alloactor) -> Option<SharedEntry> {
+        SharedEntry::try_new_in(RefCell::new(entry), alloactor).ok()
+    }
+
+    pub struct EntryHandle {
+        inner: SharedEntry,
+    }
+
+    impl Clone for EntryHandle {
+        fn clone(&self) -> Self {
+            Self {
+                inner: self.inner.clone(),
+            }
+        }
+    }
+
+    impl EntryHandle {
+        pub fn try_new(entry: RetransTableEntry, alloactor: * mut Alloactor) -> Option<Self> {
+            Some(Self {
+                inner: try_new_shared(entry, alloactor)?,
+            })
+        }
+    }
+
+    impl EntryAccess for EntryHandle {
+        fn with<R>(&self, f: impl Fn(&RetransTableEntry) -> R) -> Result<R, EntryAccessError> {
+            if let Ok(entry) = self.inner.try_borrow() {
+                return Ok(f(&entry));
+            } else {
+                return Err(EntryAccessError::Deny);
+            }
+        }
+
+        fn with_mut<R>(&mut self, f: impl Fn(&mut RetransTableEntry) -> R) -> Result<R, EntryAccessError> {
+            if let Ok(mut entry) = self.inner.try_borrow_mut() {
+                return Ok(f(&mut entry));
+            } else {
+                return Err(EntryAccessError::Deny);
+            }
+        }
+    }
+
+    pub struct Table {
+        m_entries: [Option<EntryHandle>; ALLOACTOR_CAP],
+        m_pool: Alloactor,
+    }
+
+    impl Table {
+        pub const fn new() -> Self {
+            Self {
+                m_entries: [const { None }; ALLOACTOR_CAP],
+                m_pool: Alloactor::new(),
+            }
+        }
+
+        pub fn create(&mut self, entry: RetransTableEntry) -> Option<EntryHandle> {
+            for current in &mut self.m_entries {
+                if current.is_none() {
+                    *current = Some(EntryHandle::try_new(entry, addr_of_mut!(self.m_pool))?);
+
+                    return current.clone();
+                }
+            }
+
+            None
+        }
+
+        pub fn release(&mut self, entry: EntryHandle) {
+            for active in self.m_entries.iter_mut().filter(|e| e.as_mut().is_some_and(|e| {
+                if SharedEntry::ptr_eq(&e.inner, &entry.inner) {
+                    true
+                } else {
+                    false
+                }
+            })) {
+                *active = None;
+            }
+        }
+
+        pub fn for_each_active_object<F>(&mut self, mut f: F) -> Loop
+        where
+            F: FnMut(&mut EntryHandle) -> Loop
+        {
+            for active in self.m_entries.iter_mut().filter(|e| e.is_some()) {
+                if f(active.as_mut().unwrap()) == Loop::Break {
+                    return Loop::Break;
+                }
+            }
+
+            Loop::Finish
+        }
+
+    } // end of table impl
+}
+
 pub(super) struct ExchangeContexetPool {
     pub(super) inner: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
 }
@@ -115,6 +244,8 @@ impl Drop for RetransTableEntry {
 
 pub struct ReliableMessageMgr {
     m_context_pool: ExchangeContexetPool,
+    m_system_layer: Option<NonNull<LayerImpl>>,
+    // ReliableMessageProtocol Global tables for timer context
 }
 
 pub type SharedReliableMessageMgr = NonNull<ReliableMessageMgr>;
@@ -123,6 +254,7 @@ impl ReliableMessageMgr {
     pub const fn new() -> Self {
         Self {
             m_context_pool: ExchangeContexetPool::new(),
+            m_system_layer: None,
         }
     }
     /*
