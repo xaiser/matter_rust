@@ -175,7 +175,7 @@ mod retrans_table {
         }
 
         pub fn release(&mut self, entry: EntryHandle) {
-            for active in self.m_entries.iter_mut().filter(|e| e.as_mut().is_some_and(|e| {
+            for active in self.m_entries.iter_mut().filter(|e| e.as_ref().is_some_and(|e| {
                 if SharedEntry::ptr_eq(&e.inner, &entry.inner) {
                     true
                 } else {
@@ -198,9 +198,61 @@ mod retrans_table {
 
             Loop::Finish
         }
-
     } // end of table impl
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        use crate::{
+            chip::{
+                chip_lib::{
+                    core::{
+                        case_auth_tag::CATValues,
+                    },
+                },
+                transport::{
+                    secure_session,
+                    session_mgr::tests::prelude::*,
+                    session::SessionHandle,
+                    secure_session_table::SecureSessionTable,
+                },
+                messaging::{
+                    exchange_context::{
+                        shared::{new_exchange_context_alloactor, Alloactor as ECAllactor},
+                    },
+                    reliable_message_protocol_config::ReliableMessageProtocolConfig,
+                },
+            },
+        };
+
+        #[test]
+        fn create_entry_successfully() {
+            let mut table = Table::new();
+            let mut ec_alloactor = new_exchange_context_alloactor();
+            let mut rs = setup().unwrap();
+
+            // create a sesion
+            let config = ReliableMessageProtocolConfig::new();
+            let ss_result = rs.sm.get_secure_session_sessions().create_new_secure_session_for_test(
+                secure_session::Type::Kcase, 
+                TEST_SESSION_ID,
+                TEST_NODE_ID,
+                TEST_NODE_ID + 1,
+                CATValues::new(),
+                TEST_SESSION_ID + 1,
+                TEST_FABRIC_INDEX,
+                &config,
+                );
+            assert!(ss_result.is_some());
+            let ss = ss_result.unwrap();
+            let session_handle = SessionHandle::new_with(&ss);
+            //assert!(table[
+        }
+    } // end of mode tests
 }
+
+use retrans_table::Table as RetransTable;
 
 pub(super) struct ExchangeContexetPool {
     pub(super) inner: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
@@ -246,6 +298,7 @@ pub struct ReliableMessageMgr {
     m_context_pool: ExchangeContexetPool,
     m_system_layer: Option<NonNull<LayerImpl>>,
     // ReliableMessageProtocol Global tables for timer context
+    m_retrans_table: RetransTable,
 }
 
 pub type SharedReliableMessageMgr = NonNull<ReliableMessageMgr>;
@@ -255,6 +308,7 @@ impl ReliableMessageMgr {
         Self {
             m_context_pool: ExchangeContexetPool::new(),
             m_system_layer: None,
+            m_retrans_table: RetransTable::new(),
         }
     }
     /*
