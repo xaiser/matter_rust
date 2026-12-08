@@ -297,7 +297,7 @@ pub mod shared {
             }
         }
 
-        pub(super) fn get_handle(&self) -> Result<ExchangeContextHandle, AccessError> {
+        pub fn get_handle(&self) -> Result<ExchangeContextHandle, AccessError> {
             if let Some(shared_handle) = self.ec.upgrade() {
                 Ok(ExchangeContextHandle::new(shared_handle.clone()))
             } else {
@@ -341,6 +341,10 @@ pub mod shared {
             Self {
                 ec,
             }
+        }
+
+        pub fn ptr_eq(a: &Self, b: &Self) -> bool {
+            SharedExchangeContext::ptr_eq(&a.ec, &b.ec)
         }
     }
 

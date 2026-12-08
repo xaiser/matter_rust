@@ -9,7 +9,7 @@ use crate::{
             reliable_message_context::ReliableMessageContext,
             exchange_context::{
                 ExchangeContext, ExchangeContextHandle as ExchangeHandle, Access, WeakExchangeContextHandle,
-                ExchangeContextTrait,
+                ExchangeContextTrait, ExchangeContextHandle,
             },
         },
         transport::{
@@ -25,6 +25,11 @@ use crate::{
             LayerImpl,
         },
     },
+    ChipErrorResult,
+    chip_core_error, chip_sdk_error,
+    chip_error_no_memory,
+    chip_ok,
+
     chip_static_assert,
 
     chip_internal_log,
@@ -365,6 +370,37 @@ impl ExchangeContexetPool {
     pub fn new_with(pool: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS]) -> Self {
         Self {
             inner: pool,
+        }
+    }
+
+    pub fn add(&mut self, ec: WeakExchangeContextHandle) -> ChipErrorResult {
+        for current in &mut self.inner {
+            if current.is_none() {
+                *current = Some(ec);
+
+                return chip_ok!();
+            }
+        }
+
+        Err(chip_error_no_memory!())
+    }
+
+    pub fn release(&mut self, ec: WeakExchangeContextHandle) {
+        for option_weak_ec in &mut self.inner {
+            let mut found = false;
+            if let Some(weak_ec) = option_weak_ec &&
+                let Ok(inner_handle) = weak_ec.get_handle() &&
+                    let Ok(handle) = ec.get_handle()
+            {
+                if ExchangeContextHandle::ptr_eq(&inner_handle, &handle) {
+                    found = true;
+                }
+            }
+
+            if found {
+                *option_weak_ec = None;
+                break;
+            }
         }
     }
 
