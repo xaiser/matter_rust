@@ -198,6 +198,15 @@ mod retrans_table {
 
             Loop::Finish
         }
+
+        pub fn allocated(&self) -> usize {
+            self.m_entries.iter().fold(0, |mut count, e| {
+                if e.is_some() {
+                    count += 1;
+                }
+                count
+            })
+        }
     } // end of table impl
 
     #[cfg(test)]
@@ -219,35 +228,123 @@ mod retrans_table {
                 },
                 messaging::{
                     exchange_context::{
-                        shared::{new_exchange_context_alloactor, Alloactor as ECAllactor},
+                        shared::{new_exchange_context_alloactor, Alloactor as ECAllactor, try_new_handle_with},
+                        ExchangeContext, Access, ExchangeContextTrait, ExchangeContextHandle,
                     },
+                    exchange_mgr::ExchangeManager,
                     reliable_message_protocol_config::ReliableMessageProtocolConfig,
                 },
             },
         };
+        use core::ptr::NonNull;
+
+        struct TestContext<'a> {
+            pub rs: Resource<'a>,
+            pub ec_alloactor: ECAllactor,
+            pub ec_mgr: ExchangeManager,
+        }
+
+        impl TestContext<'static> {
+            pub fn setup() -> (Self, ExchangeContextHandle) {
+                let mut ctx = Self {
+                    rs: setup().unwrap(),
+                    ec_alloactor: new_exchange_context_alloactor(),
+                    ec_mgr: ExchangeManager::new(),
+                };
+
+                // create a session
+                let config = ReliableMessageProtocolConfig::new();
+                let ss_result = ctx.rs.sm.get_secure_sessions().create_new_secure_session_for_test(
+                    secure_session::Type::Kcase, 
+                    TEST_SESSION_ID,
+                    TEST_NODE_ID,
+                    TEST_NODE_ID + 1,
+                    CATValues::new(),
+                    TEST_SESSION_ID + 1,
+                    TEST_FABRIC_INDEX,
+                    &config,
+                    );
+                assert!(ss_result.is_some());
+                let ss = ss_result.unwrap();
+                let session_handle = SessionHandle::new_with(&ss);
+
+                // create a Exchange Context
+                let id = 1u16;
+                let _ = ctx.ec_mgr.init(NonNull::from_ref(&ctx.rs.sm));
+                let ec_handle = try_new_handle_with(addr_of_mut!(ctx.ec_alloactor), Some(NonNull::from_ref(&ctx.ec_mgr)), 
+                    id, session_handle, false, None, false);
+                assert!(ec_handle.is_ok());
+                let mut ec_handle = ec_handle.unwrap();
+                let _ = ec_handle.with_mut(|ec: &mut ExchangeContext| ec.close());
+
+                (ctx, ec_handle)
+            }
+        }
 
         #[test]
         fn create_entry_successfully() {
             let mut table = Table::new();
-            let mut ec_alloactor = new_exchange_context_alloactor();
-            let mut rs = setup().unwrap();
+            let (_ctx, ec_handle) = TestContext::setup();
 
-            // create a sesion
-            let config = ReliableMessageProtocolConfig::new();
-            let ss_result = rs.sm.get_secure_session_sessions().create_new_secure_session_for_test(
-                secure_session::Type::Kcase, 
-                TEST_SESSION_ID,
-                TEST_NODE_ID,
-                TEST_NODE_ID + 1,
-                CATValues::new(),
-                TEST_SESSION_ID + 1,
-                TEST_FABRIC_INDEX,
-                &config,
-                );
-            assert!(ss_result.is_some());
-            let ss = ss_result.unwrap();
-            let session_handle = SessionHandle::new_with(&ss);
-            //assert!(table[
+            assert!(table.create(RetransTableEntry::new(ec_handle)).is_some());
+            assert_eq!(1, table.allocated());
+        }
+
+        #[test]
+        fn create_too_much() {
+            let mut table = Table::new();
+            let (_ctx, ec_handle) = TestContext::setup();
+            let mut entries: [Option<EntryHandle>; CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE] = 
+                [const { None }; CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE];
+
+            for e in &mut entries {
+                let handle = table.create(RetransTableEntry::new(ec_handle.clone()));
+                assert!(handle.is_some());
+                *e = handle;
+            }
+
+            assert!(table.create(RetransTableEntry::new(ec_handle)).is_none());
+            assert_eq!(CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE, table.allocated());
+        }
+
+        #[test]
+        fn create_and_release() {
+            let mut table = Table::new();
+            let (_ctx, ec_handle) = TestContext::setup();
+
+            let handle = table.create(RetransTableEntry::new(ec_handle.clone()));
+            assert!(handle.is_some());
+            let handle = handle.unwrap();
+            assert_eq!(1, table.allocated());
+
+            table.release(handle.clone());
+            assert_eq!(0, table.allocated());
+            // release not existed entry is no-effect
+            table.release(handle);
+        }
+
+        #[test]
+        fn for_each() {
+            let mut table = Table::new();
+            let (_ctx, ec_handle) = TestContext::setup();
+            let mut entries: [Option<EntryHandle>; CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE] = 
+                [const { None }; CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE];
+
+            for e in &mut entries {
+                let handle = table.create(RetransTableEntry::new(ec_handle.clone()));
+                assert!(handle.is_some());
+                *e = handle;
+            }
+
+            let mut count = 0usize;
+
+            table.for_each_active_object(|_handle: &mut EntryHandle| {
+                count += 1;
+
+                Loop::Continue
+            });
+
+            assert_eq!(CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE, count);
         }
     } // end of mode tests
 }

@@ -344,6 +344,14 @@ pub mod shared {
         }
     }
 
+    impl Clone for ExchangeContextHandle {
+        fn clone(&self) -> Self {
+            Self {
+                ec: self.ec.clone(),
+            }
+        }
+    }
+
     impl Access for ExchangeContextHandle {
         fn with<R>(&self, f: impl FnOnce(&ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Ok(handle) = self.ec.try_borrow() {
