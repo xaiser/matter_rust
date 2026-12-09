@@ -346,6 +346,10 @@ pub mod shared {
         pub fn ptr_eq(a: &Self, b: &Self) -> bool {
             SharedExchangeContext::ptr_eq(&a.ec, &b.ec)
         }
+
+        pub fn weak(&self) -> WeakExchangeContextHandle {
+            WeakExchangeContextHandle::new_with(SharedExchangeContext::downgrade(&self.ec))
+        }
     }
 
     impl Clone for ExchangeContextHandle {

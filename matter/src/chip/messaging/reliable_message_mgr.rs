@@ -16,6 +16,7 @@ use crate::{
             session_mgr::{
                 EncryptedPacketBufferHandle,
             },
+            session_update_delegate::SessionUpdateDelegate,
         },
         system::{
             system_clock::{
@@ -417,6 +418,15 @@ impl ExchangeContexetPool {
             }
         }
     }
+
+    pub fn allocated(&self) -> usize {
+        self.inner.iter().fold(0, |mut count, e| {
+            if e.is_some() {
+                count += 1;
+            }
+            count
+        })
+    }
 }
 
 impl Drop for RetransTableEntry {
@@ -432,6 +442,8 @@ pub struct ReliableMessageMgr {
     m_system_layer: Option<NonNull<LayerImpl>>,
     // ReliableMessageProtocol Global tables for timer context
     m_retrans_table: RetransTable,
+    m_session_update_delegate: Option<SessionUpdateDelegate>,
+    m_analytics_delegate: Option<Reliable
 }
 
 pub type SharedReliableMessageMgr = NonNull<ReliableMessageMgr>;
@@ -442,6 +454,8 @@ impl ReliableMessageMgr {
             m_context_pool: ExchangeContexetPool::new(),
             m_system_layer: None,
             m_retrans_table: RetransTable::new(),
+            m_session_update_delegate: None,
+            m_analytics_delegate
         }
     }
     /*
@@ -548,6 +562,74 @@ impl ReliableMessageMgr {
 mod tests {
     use super::*;
 
+    use crate::{
+        chip::{
+            chip_lib::{
+                core::{
+                    case_auth_tag::CATValues,
+                },
+            },
+            transport::{
+                secure_session,
+                session_mgr::tests::prelude::*,
+                session::SessionHandle,
+                secure_session_table::SecureSessionTable,
+            },
+            messaging::{
+                exchange_context::{
+                    shared::{new_exchange_context_alloactor, Alloactor as ECAllactor, try_new_handle_with},
+                    ExchangeContext, Access, ExchangeContextTrait, ExchangeContextHandle,
+                },
+                exchange_mgr::ExchangeManager,
+                reliable_message_protocol_config::{ReliableMessageProtocolConfig, CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE},
+            },
+        },
+    };
+    use core::ptr::{NonNull, addr_of_mut};
+
+    struct TestContext<'a> {
+        pub rs: Resource<'a>,
+        pub ec_alloactor: ECAllactor,
+        pub ec_mgr: ExchangeManager,
+    }
+
+    impl TestContext<'static> {
+        pub fn setup() -> (Self, ExchangeContextHandle) {
+            let mut ctx = Self {
+                rs: setup().unwrap(),
+                ec_alloactor: new_exchange_context_alloactor(),
+                ec_mgr: ExchangeManager::new(),
+            };
+
+            // create a session
+            let config = ReliableMessageProtocolConfig::new();
+            let ss_result = ctx.rs.sm.get_secure_sessions().create_new_secure_session_for_test(
+                secure_session::Type::Kcase, 
+                TEST_SESSION_ID,
+                TEST_NODE_ID,
+                TEST_NODE_ID + 1,
+                CATValues::new(),
+                TEST_SESSION_ID + 1,
+                TEST_FABRIC_INDEX,
+                &config,
+                );
+            assert!(ss_result.is_some());
+            let ss = ss_result.unwrap();
+            let session_handle = SessionHandle::new_with(&ss);
+
+            // create a Exchange Context
+            let id = 1u16;
+            let _ = ctx.ec_mgr.init(NonNull::from_ref(&ctx.rs.sm));
+            let ec_handle = try_new_handle_with(addr_of_mut!(ctx.ec_alloactor), Some(NonNull::from_ref(&ctx.ec_mgr)), 
+                id, session_handle, false, None, false);
+            assert!(ec_handle.is_ok());
+            let mut ec_handle = ec_handle.unwrap();
+            let _ = ec_handle.with_mut(|ec: &mut ExchangeContext| ec.close());
+
+            (ctx, ec_handle)
+        }
+    }
+
     #[test]
     fn backoff_time_base_case() {
         assert!(
@@ -568,5 +650,69 @@ mod tests {
         assert!(
             Duration::from_micros(12264).abs_diff(
                 ReliableMessageMgr::get_backoff(Duration::from_millis(2), 4, true)).as_millis() < 5);
+    }
+
+    mod context_pool {
+        use super::*;
+        use super::super::*;
+
+        #[test]
+        fn empty_pool() {
+            let pool = ExchangeContexetPool::new();
+
+            assert_eq!(0, pool.allocated());
+        }
+
+        #[test]
+        fn allocate_one() {
+            let mut pool = ExchangeContexetPool::new();
+            let (_ctx, ec_handle) = TestContext::setup();
+
+            assert_eq!(0, pool.allocated());
+            assert!(pool.add(ec_handle.weak()).is_ok());
+            assert_eq!(1, pool.allocated());
+        }
+
+        #[test]
+        fn allocate_too_much() {
+            let mut pool = ExchangeContexetPool::new();
+            let (_ctx, ec_handle) = TestContext::setup();
+
+            for _ in 0..CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE {
+                assert!(pool.add(ec_handle.weak()).is_ok());
+            }
+
+            assert!(!pool.add(ec_handle.weak()).is_ok());
+        }
+
+        #[test]
+        fn allocate_and_release() {
+            let mut pool = ExchangeContexetPool::new();
+            let (_ctx, ec_handle) = TestContext::setup();
+
+            assert_eq!(0, pool.allocated());
+            assert!(pool.add(ec_handle.weak()).is_ok());
+            assert_eq!(1, pool.allocated());
+            pool.release(ec_handle.weak());
+            assert_eq!(0, pool.allocated());
+        }
+
+        #[test]
+        fn for_each() {
+            let mut pool = ExchangeContexetPool::new();
+            let (_ctx, ec_handle) = TestContext::setup();
+
+            for _ in 0..CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE {
+                assert!(pool.add(ec_handle.weak()).is_ok());
+            }
+
+            let mut count = 0usize;
+
+            pool.for_each_active_object(|_handle: &mut ExchangeContext| {
+                count += 1;
+            });
+
+            assert_eq!(CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE, count);
+        }
     }
 } // end of tests
