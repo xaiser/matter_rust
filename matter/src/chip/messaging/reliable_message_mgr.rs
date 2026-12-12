@@ -4,12 +4,20 @@ use crate::{
             core::{
                 chip_config::CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS,
             },
+            support::{
+                iterators::Loop,
+                logging::text_only_logging::chip_log_value_exchange,
+            },
         },
         messaging::{
             reliable_message_context::ReliableMessageContext,
             exchange_context::{
                 ExchangeContext, ExchangeContextHandle as ExchangeHandle, Access, WeakExchangeContextHandle,
                 ExchangeContextTrait, ExchangeContextHandle,
+            },
+            reliable_message_analytics_delegate::ReliableMessageAnalyticsDelegate,
+            reliable_message_protocol_config::{
+                CHIP_CONFIG_MRP_RETRY_INTERVAL_SECOND_BOOST,
             },
         },
         transport::{
@@ -22,10 +30,11 @@ use crate::{
             system_clock::{
                 Timestamp,
             },
-            system_layer::Layer,
+            system_layer::{Layer, TimerCallbackContext},
             LayerImpl,
         },
     },
+    verify_or_die,
     ChipErrorResult,
     chip_core_error, chip_sdk_error,
     chip_error_no_memory,
@@ -38,12 +47,15 @@ use crate::{
     chip_log_error,
 };
 
+#[cfg(feature="rmp_tickless_debug")]
+use crate::chip_log_detail;
+
 use core::time::Duration;
 use core::ptr::NonNull;
 use core::str::FromStr;
 
 // TODO: make this config-able
-static ADDITIONAL_MRP_BACKOFF_TIME: Duration = Duration::from_millis(1);
+static ADDITIONAL_MRP_BACKOFF_TIME: Duration = CHIP_CONFIG_MRP_RETRY_INTERVAL_SECOND_BOOST;
 
 /*
  *    This class is part of the CHIP Reliable Messaging Protocol and is used
@@ -192,12 +204,42 @@ mod retrans_table {
             }
         }
 
+        pub fn release_all(&mut self) {
+            self.m_entries = [const { None }; ALLOACTOR_CAP];
+        }
+
         pub fn for_each_active_object<F>(&mut self, mut f: F) -> Loop
         where
             F: FnMut(&mut EntryHandle) -> Loop
         {
             for active in self.m_entries.iter_mut().filter(|e| e.is_some()) {
                 if f(active.as_mut().unwrap()) == Loop::Break {
+                    return Loop::Break;
+                }
+            }
+
+            Loop::Finish
+        }
+
+        pub fn for_each_active_entry<F>(&mut self, mut f: F) -> Loop
+        where
+            F: FnMut(&mut RetransTableEntry) -> Loop
+        {
+            return self.for_each_active_object(|entry_handle: &mut EntryHandle| {
+                match entry_handle.with_mut(|entry: &mut RetransTableEntry| {
+                    f(entry)
+                }) {
+                    Ok(
+                }
+            });
+        }
+
+        pub fn for_each_active_object_const<F>(&self, mut f: F) -> Loop
+        where
+            F: FnMut(&EntryHandle) -> Loop
+        {
+            for active in self.m_entries.iter().filter(|e| e.is_some()) {
+                if f(active.as_ref().unwrap()) == Loop::Break {
                     return Loop::Break;
                 }
             }
@@ -355,7 +397,7 @@ mod retrans_table {
     } // end of mode tests
 }
 
-use retrans_table::Table as RetransTable;
+use retrans_table::{Table as RetransTable, EntryHandle, EntryAccess};
 
 pub(super) struct ExchangeContexetPool {
     pub(super) inner: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
@@ -437,16 +479,45 @@ impl Drop for RetransTableEntry {
     }
 }
 
+pub fn timeout(_system_layer: *mut u8, app_state: TimerCallbackContext) {
+    let ptr: * mut ReliableMessageMgr = app_state.cast();
+    let mgr = unsafe {
+        if let Some(mgr) = ptr.as_mut() {
+            mgr
+        } else {
+            verify_or_die!(false);
+            return;
+        }
+    };
+
+    #[cfg(feature="rmp_tickless_debug")]
+    {
+        chip_log_detail!(ExchangeManager, "ReliableMessageMgr::Timeout");
+    }
+
+    // Execute any actions that are due this tick
+    mgr.execute_actions();
+
+    // Calculate next physical wakeup
+    mgr.start_timer();
+}
+
 pub struct ReliableMessageMgr {
     m_context_pool: ExchangeContexetPool,
     m_system_layer: Option<NonNull<LayerImpl>>,
     // ReliableMessageProtocol Global tables for timer context
     m_retrans_table: RetransTable,
     m_session_update_delegate: Option<SessionUpdateDelegate>,
-    m_analytics_delegate: Option<Reliable
+    m_analytics_delegate: Option<ReliableMessageAnalyticsDelegate>,
 }
 
 pub type SharedReliableMessageMgr = NonNull<ReliableMessageMgr>;
+
+impl Default for ReliableMessageMgr {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl ReliableMessageMgr {
     pub const fn new() -> Self {
@@ -455,9 +526,30 @@ impl ReliableMessageMgr {
             m_system_layer: None,
             m_retrans_table: RetransTable::new(),
             m_session_update_delegate: None,
-            m_analytics_delegate
+            m_analytics_delegate: None,
         }
     }
+
+    pub fn new_with(pool: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS]) -> Self {
+        Self {
+            m_context_pool: ExchangeContexetPool::new_with(pool),
+            ..Default::default()
+        }
+    }
+
+    pub fn init(&mut self, system: Option<NonNull<LayerImpl>>) {
+        self.m_system_layer = system;
+    }
+
+    pub fn shutdown(&mut self) {
+        self.stop_timer();
+
+        // Clear the retransmit table
+        self.m_retrans_table.release_all();
+
+        self.m_system_layer = None;
+    }
+
     /*
      *  Iterate through active exchange contexts and retrans table entries. Clear the entry matching
      *  the specified ExchangeContext and the message ID from the retransmision table.
@@ -474,6 +566,14 @@ impl ReliableMessageMgr {
      *
      */
     pub fn start_timer(&mut self) { }
+
+    pub fn stop_timer(&mut self) {
+        if let Some(mut ptr) = self.m_system_layer {
+            unsafe {
+                ptr.as_mut().cancel_timer(timeout, self as * const Self as TimerCallbackContext);
+            }
+        }
+    }
 
     /*
      *  Clear entries matching a specified ExchangeContext.
@@ -555,6 +655,22 @@ impl ReliableMessageMgr {
 
     pub fn shared(&self) -> SharedReliableMessageMgr {
         NonNull::from_ref(self)
+    }
+
+    fn execute_actions(&mut self) { }
+
+    fn tickless_debug_dump_retrans_table(&self, log: &str) {
+        #[cfg(feature="rmp_tickless_debug")]
+        {
+            chip_log_detail!(ExchangeManager, "{}", log);
+
+            self.m_retrans_table.for_each_active_object_const(|entry_handle: &EntryHandle| {
+                chip_log_detail!(ExchangeManager,
+                    "EC: {} MessageCounter: {} NextRetransTimeCtr: {:#X}",
+                    
+                Loop::Continue
+            });
+        }
     }
 }
 
