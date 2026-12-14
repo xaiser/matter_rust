@@ -52,8 +52,8 @@ pub enum AccessError {
 }
 
 pub trait Access {
-    fn with<R>(&self, f: impl FnOnce(&exchange_context::ExchangeContext) -> R) -> Result<R, AccessError>;
-    fn with_mut<R>(&mut self, f: impl FnOnce(&mut exchange_context::ExchangeContext) -> R) -> Result<R, AccessError>;
+    fn with<R>(&self, f: impl Fn(&exchange_context::ExchangeContext) -> R) -> Result<R, AccessError>;
+    fn with_mut<R>(&mut self, f: impl Fn(&mut exchange_context::ExchangeContext) -> R) -> Result<R, AccessError>;
 }
 
 pub trait ExchangeContextTrait {
@@ -307,7 +307,7 @@ pub mod shared {
     }
 
     impl Access for WeakExchangeContextHandle {
-        fn with<R>(&self, f: impl FnOnce(&ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with<R>(&self, f: impl Fn(&ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Some(shared_handle) = self.ec.upgrade() {
                 if let Ok(handle) = shared_handle.try_borrow() {
                     return Ok(f(&(*handle)));
@@ -319,7 +319,7 @@ pub mod shared {
             }
         }
 
-        fn with_mut<R>(&mut self, f: impl FnOnce(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with_mut<R>(&mut self, f: impl Fn(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Some(shared_handle) = self.ec.upgrade() {
                 if let Ok(mut handle) = shared_handle.try_borrow_mut() {
                     return Ok(f(&mut (*handle)));
@@ -361,7 +361,7 @@ pub mod shared {
     }
 
     impl Access for ExchangeContextHandle {
-        fn with<R>(&self, f: impl FnOnce(&ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with<R>(&self, f: impl Fn(&ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Ok(handle) = self.ec.try_borrow() {
                 return Ok(f(&(*handle)));
             } else {
@@ -369,7 +369,7 @@ pub mod shared {
             }
         }
 
-        fn with_mut<R>(&mut self, f: impl FnOnce(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with_mut<R>(&mut self, f: impl Fn(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Ok(mut handle) = self.ec.try_borrow_mut() {
                 return Ok(f(&mut (*handle)));
             } else {

@@ -221,18 +221,36 @@ mod retrans_table {
             Loop::Finish
         }
 
+        /*
         pub fn for_each_active_entry<F>(&mut self, mut f: F) -> Loop
         where
             F: FnMut(&mut RetransTableEntry) -> Loop
         {
-            return self.for_each_active_object(|entry_handle: &mut EntryHandle| {
-                match entry_handle.with_mut(|entry: &mut RetransTableEntry| {
+            for entry in self.m_entries.iter_mut().filter(|e| e.is_some()) {
+            }
+
+            Loop::Finish
+        }
+
+        pub fn for_each_active_entry_const<F>(&self, mut f: F) -> Loop
+        where
+            F: FnMut(&RetransTableEntry) -> Loop
+        {
+            return self.for_each_active_object_const(|entry_handle: &EntryHandle| {
+                match entry_handle.with(|entry: &RetransTableEntry| {
                     f(entry)
-                }) {
-                    Ok(
+                }) 
+                {
+                    Ok(next_loop) => {
+                        return next_loop;
+                    },
+                    Err(_) => {
+                        return Loop::Break;
+                    },
                 }
             });
         }
+        */
 
         pub fn for_each_active_object_const<F>(&self, mut f: F) -> Loop
         where
@@ -664,12 +682,20 @@ impl ReliableMessageMgr {
         {
             chip_log_detail!(ExchangeManager, "{}", log);
 
-            self.m_retrans_table.for_each_active_object_const(|entry_handle: &EntryHandle| {
-                chip_log_detail!(ExchangeManager,
-                    "EC: {} MessageCounter: {} NextRetransTimeCtr: {:#X}",
-                    
-                Loop::Continue
+            /*
+            self.m_retrans_table.for_each_active_entry_const(|entry: &RetransTableEntry| {
+                if entry.ec.with(|ec: &ExchangeContext| {
+                    chip_log_detail!(ExchangeManager,
+                        "EC: {} MessageCounter: {} NextRetransTimeCtr: {:#X}",
+                        chip_log_value_exchange(ec), entry.retained_buf.get_message_counter(), entry.next_retrans_time.as_millis()
+                    );
+                }).is_ok() {
+                    Loop::Continue
+                } else {
+                    Loop::Break
+                }
             });
+            */
         }
     }
 }
