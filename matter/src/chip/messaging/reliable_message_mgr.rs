@@ -15,7 +15,9 @@ use crate::{
                 ExchangeContext, ExchangeContextHandle as ExchangeHandle, Access, WeakExchangeContextHandle,
                 ExchangeContextTrait, ExchangeContextHandle,
             },
-            reliable_message_analytics_delegate::ReliableMessageAnalyticsDelegate,
+            reliable_message_analytics_delegate::{
+                self, TransmitEvent, ReliableMessageAnalyticsDelegate, EventType, ReliableMessageAnalyticsDelegateTrait
+            },
             reliable_message_protocol_config::{
                 CHIP_CONFIG_MRP_RETRY_INTERVAL_SECOND_BOOST,
             },
@@ -25,10 +27,12 @@ use crate::{
                 EncryptedPacketBufferHandle,
             },
             session_update_delegate::SessionUpdateDelegate,
+            session::{SessionHandle, SessionAccess, SessionBase},
+            secure_session::SecureSession,
         },
         system::{
             system_clock::{
-                Timestamp,
+                self, Timestamp,
             },
             system_layer::{Layer, TimerCallbackContext},
             LayerImpl,
@@ -121,8 +125,8 @@ mod retrans_table {
     }
 
     pub trait EntryAccess {
-        fn with<R>(&self, f: impl Fn(&RetransTableEntry) -> R) -> Result<R, EntryAccessError>;
-        fn with_mut<R>(&mut self, f: impl Fn(&mut RetransTableEntry) -> R) -> Result<R, EntryAccessError>;
+        fn with<R>(&self, f: impl FnMut(&RetransTableEntry) -> R) -> Result<R, EntryAccessError>;
+        fn with_mut<R>(&mut self, f: impl FnMut(&mut RetransTableEntry) -> R) -> Result<R, EntryAccessError>;
     }
 
     fn try_new_shared(entry: RetransTableEntry, alloactor: * mut Alloactor) -> Option<SharedEntry> {
@@ -150,7 +154,7 @@ mod retrans_table {
     }
 
     impl EntryAccess for EntryHandle {
-        fn with<R>(&self, f: impl Fn(&RetransTableEntry) -> R) -> Result<R, EntryAccessError> {
+        fn with<R>(&self, mut f: impl FnMut(&RetransTableEntry) -> R) -> Result<R, EntryAccessError> {
             if let Ok(entry) = self.inner.try_borrow() {
                 return Ok(f(&entry));
             } else {
@@ -158,7 +162,7 @@ mod retrans_table {
             }
         }
 
-        fn with_mut<R>(&mut self, f: impl Fn(&mut RetransTableEntry) -> R) -> Result<R, EntryAccessError> {
+        fn with_mut<R>(&mut self, mut f: impl FnMut(&mut RetransTableEntry) -> R) -> Result<R, EntryAccessError> {
             if let Ok(mut entry) = self.inner.try_borrow_mut() {
                 return Ok(f(&mut entry));
             } else {
@@ -221,15 +225,23 @@ mod retrans_table {
             Loop::Finish
         }
 
-        /*
         pub fn for_each_active_entry<F>(&mut self, mut f: F) -> Loop
         where
             F: FnMut(&mut RetransTableEntry) -> Loop
         {
-            for entry in self.m_entries.iter_mut().filter(|e| e.is_some()) {
-            }
-
-            Loop::Finish
+            return self.for_each_active_object(|entry_handle: &mut EntryHandle| {
+                match entry_handle.with_mut(|entry: &mut RetransTableEntry| {
+                    f(entry)
+                }) 
+                {
+                    Ok(next_loop) => {
+                        return next_loop;
+                    },
+                    Err(_) => {
+                        return Loop::Break;
+                    },
+                }
+            });
         }
 
         pub fn for_each_active_entry_const<F>(&self, mut f: F) -> Loop
@@ -250,7 +262,6 @@ mod retrans_table {
                 }
             });
         }
-        */
 
         pub fn for_each_active_object_const<F>(&self, mut f: F) -> Loop
         where
@@ -465,9 +476,10 @@ impl ExchangeContexetPool {
         }
     }
 
+
     pub fn for_each_active_object<F>(&mut self, mut f: F)
         where
-            F: FnOnce(&mut ExchangeContext) + FnMut(&mut ExchangeContext)
+            F: FnMut(&mut ExchangeContext)
     {
         for option_weak_ec in &mut self.inner {
             if let Some(weak_ec) = option_weak_ec
@@ -682,7 +694,6 @@ impl ReliableMessageMgr {
         {
             chip_log_detail!(ExchangeManager, "{}", log);
 
-            /*
             self.m_retrans_table.for_each_active_entry_const(|entry: &RetransTableEntry| {
                 if entry.ec.with(|ec: &ExchangeContext| {
                     chip_log_detail!(ExchangeManager,
@@ -695,7 +706,44 @@ impl ReliableMessageMgr {
                     Loop::Break
                 }
             });
-            */
+        }
+    }
+
+    fn notify_message_send_analytics(&self, entry: &RetransTableEntry, session_handle: &SessionHandle, event_type: &EventType) {
+        #[cfg(feature="chip_config_mrp_analytics_enabled")]
+        {
+            let Ok((is_case, fabric_index, destination)) = session_handle.with(|ss: &SecureSession| {
+                (ss.is_case_session(), ss.get_fabric_index(), ss.get_peer_node_id())
+            }) else { return; };
+
+            // For now we only support sending analytics for messages being sent over an established CASE session.
+            if !is_case {
+                return;
+            }
+
+            let Some(analytics_delegate) = self.m_analytics_delegate.as_ref() else { return; };
+
+            let message_counter = entry.retained_buf.get_message_counter();
+            let mut event = TransmitEvent {
+                node_id: destination,
+                fabric_index,
+                session_type: reliable_message_analytics_delegate::SessionType::KestablishedCase,
+                event_type : event_type.clone(),
+                message_counter,
+                retransmission_count: None,
+                ack_latency_ms: None,
+            };
+
+            if event.event_type == EventType::Kretransmission {
+                event.retransmission_count = Some(entry.send_count);
+            }
+
+            if event.event_type == EventType::Kacknowledged {
+                let now = system_clock::get_monotonic_timestamp();
+                event.ack_latency_ms = now.checked_sub(now);
+            }
+
+            analytics_delegate.on_transmit_event(&event);
         }
     }
 }

@@ -52,8 +52,8 @@ pub enum AccessError {
 }
 
 pub trait Access {
-    fn with<R>(&self, f: impl Fn(&exchange_context::ExchangeContext) -> R) -> Result<R, AccessError>;
-    fn with_mut<R>(&mut self, f: impl Fn(&mut exchange_context::ExchangeContext) -> R) -> Result<R, AccessError>;
+    fn with<R>(&self, f: impl FnMut(&exchange_context::ExchangeContext) -> R) -> Result<R, AccessError>;
+    fn with_mut<R>(&mut self, f: impl FnMut(&mut exchange_context::ExchangeContext) -> R) -> Result<R, AccessError>;
 }
 
 pub trait ExchangeContextTrait {
@@ -307,7 +307,7 @@ pub mod shared {
     }
 
     impl Access for WeakExchangeContextHandle {
-        fn with<R>(&self, f: impl Fn(&ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with<R>(&self, mut f: impl FnMut(&ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Some(shared_handle) = self.ec.upgrade() {
                 if let Ok(handle) = shared_handle.try_borrow() {
                     return Ok(f(&(*handle)));
@@ -319,7 +319,7 @@ pub mod shared {
             }
         }
 
-        fn with_mut<R>(&mut self, f: impl Fn(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with_mut<R>(&mut self, mut f: impl FnMut(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Some(shared_handle) = self.ec.upgrade() {
                 if let Ok(mut handle) = shared_handle.try_borrow_mut() {
                     return Ok(f(&mut (*handle)));
@@ -361,7 +361,7 @@ pub mod shared {
     }
 
     impl Access for ExchangeContextHandle {
-        fn with<R>(&self, f: impl Fn(&ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with<R>(&self, mut f: impl FnMut(&ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Ok(handle) = self.ec.try_borrow() {
                 return Ok(f(&(*handle)));
             } else {
@@ -369,7 +369,7 @@ pub mod shared {
             }
         }
 
-        fn with_mut<R>(&mut self, f: impl Fn(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
+        fn with_mut<R>(&mut self, mut f: impl FnMut(&mut ExchangeContext) -> R) -> Result<R, AccessError> {
             if let Ok(mut handle) = self.ec.try_borrow_mut() {
                 return Ok(f(&mut (*handle)));
             } else {
@@ -1646,7 +1646,7 @@ pub mod exchange_context {
 
                 //assert!(ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags).is_ok());
                 assert!(ec.with_mut(|ec: &mut ExchangeContext|
-                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags)).is_ok_and(|r| r.is_ok()));
+                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload.clone(), &flags)).is_ok_and(|r| r.is_ok()));
                 // ensure we start the timer
                 assert_ne!(ptr::null_mut(), session_mgr.system_layer.ec);
                 //ec.do_close(false);
@@ -1680,7 +1680,7 @@ pub mod exchange_context {
 
                 let mut dispatch = TestDispatch::new();
 
-                assert!(!ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags).is_ok());
+                assert!(!ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload.clone(), &flags).is_ok());
                 ec.do_close(false);
             }
 
@@ -1711,7 +1711,7 @@ pub mod exchange_context {
 
                 let mut dispatch = TestDispatch::new();
 
-                assert!(!ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags).is_ok());
+                assert!(!ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload.clone(), &flags).is_ok());
                 ec.do_close(false);
             }
 
@@ -1749,7 +1749,7 @@ pub mod exchange_context {
 
                 //assert!(ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags).is_ok());
                 assert!(ec.with_mut(|ec: &mut ExchangeContext|
-                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags)).is_ok_and(|r| r.is_ok()));
+                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload.clone(), &flags)).is_ok_and(|r| r.is_ok()));
                 //ec.do_close(false);
                 let _ = ec.with_mut(|ec: &mut ExchangeContext| ec.do_close(false));
 
@@ -1794,7 +1794,7 @@ pub mod exchange_context {
                 let mut dispatch = TestDispatch::new();
 
                 assert!(ec.with_mut(|ec: &mut ExchangeContext | 
-                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags)).is_ok_and(|r| r.is_ok()));
+                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload.clone(), &flags)).is_ok_and(|r| r.is_ok()));
                 //ec.do_close(false);
                 let _ = ec.with_mut(|ec: &mut ExchangeContext| ec.do_close(false));
 
@@ -1906,7 +1906,7 @@ pub mod exchange_context {
 
                 //assert!(ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags).is_ok());
                 assert!(ec.with_mut(|ec: &mut ExchangeContext|
-                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags)).is_ok_and(|r| r.is_ok()));
+                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload.clone(), &flags)).is_ok_and(|r| r.is_ok()));
                 //assert!(!ec.base().m_flags.intersects(Flags::KflagWillSendMessage));
                 assert!(!ec.with(|ec: &ExchangeContext| ec.base().m_flags.intersects(Flags::KflagWillSendMessage)).is_ok_and(|b| b));
                 //ec.do_close(false);
@@ -1950,7 +1950,7 @@ pub mod exchange_context {
 
                 //assert!(ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags).is_ok());
                 assert!(ec.with_mut(|ec: &mut ExchangeContext | 
-                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags)).is_ok_and(|r| r.is_ok()));
+                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload.clone(), &flags)).is_ok_and(|r| r.is_ok()));
                 // ensure we do NOT start the timer
                 //assert_ne!(ptr::addr_of!(ec).cast(), session_mgr.system_layer.ec);
                 assert_eq!(null_mut(), session_mgr.system_layer.ec);
@@ -1999,7 +1999,7 @@ pub mod exchange_context {
 
                 //assert!(!ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags).is_ok());
                 assert!(ec.with_mut(|ec: &mut ExchangeContext|
-                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload, &flags)).is_ok_and(|r| !r.is_ok()));
+                        ec.send_message_id_type_dispatch(&mut dispatch, protocol_id, msg_type, payload.clone(), &flags)).is_ok_and(|r| !r.is_ok()));
                 // ensure we do NOT start the timer
                 assert_ne!(ptr::addr_of!(ec).cast(), session_mgr.system_layer.ec);
                 // ensure the session is defunct

@@ -22,7 +22,7 @@ pub enum SessionType {
     // other session types, such as establishing a CASE session.
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub enum EventType {
     // Event associated with first time this specific message is sent.
     KinitialSend,
@@ -58,14 +58,14 @@ pub struct TransmitEvent {
 }
 
 pub trait ReliableMessageAnalyticsDelegateTrait {
-    fn on_transmit_event(&mut self, event: &TransmitEvent);
+    fn on_transmit_event(&self, event: &TransmitEvent);
 }
 
 // TODO: remove this once we have the implementation
 pub struct Stub;
 
 impl ReliableMessageAnalyticsDelegateTrait for Stub {
-    fn on_transmit_event(&mut self, _event: &TransmitEvent) {}
+    fn on_transmit_event(&self, _event: &TransmitEvent) {}
 }
 
 pub enum ReliableMessageAnalyticsDelegate {
@@ -73,7 +73,7 @@ pub enum ReliableMessageAnalyticsDelegate {
 }
 
 impl ReliableMessageAnalyticsDelegateTrait for ReliableMessageAnalyticsDelegate {
-    fn on_transmit_event(&mut self, event: &TransmitEvent) {
+    fn on_transmit_event(&self, event: &TransmitEvent) {
         call_on_all_variants!(self, on_transmit_event, event)
     }
 }
