@@ -233,7 +233,7 @@ impl UnauthenticatedSession {
         self.get_ephemeral_initiator_node_id()
     }
 
-    fn is_peer_active(&self) -> bool {
+    pub fn is_peer_active(&self) -> bool {
         if let Some(diff) = get_monotonic_timestamp().checked_sub(self.get_last_peer_activity_time()) {
             return diff < self.get_remote_mrp_config().m_active_threshold_time;
         }

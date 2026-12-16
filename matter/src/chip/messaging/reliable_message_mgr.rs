@@ -3,6 +3,7 @@ use crate::{
         chip_lib::{
             core::{
                 chip_config::CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS,
+                node_id::KUNDEFINED_NODE_ID,
             },
             support::{
                 iterators::Loop,
@@ -19,7 +20,7 @@ use crate::{
                 self, TransmitEvent, ReliableMessageAnalyticsDelegate, EventType, ReliableMessageAnalyticsDelegateTrait
             },
             reliable_message_protocol_config::{
-                CHIP_CONFIG_MRP_RETRY_INTERVAL_SECOND_BOOST,
+                CHIP_CONFIG_MRP_RETRY_INTERVAL_SECOND_BOOST, ReliableMessageProtocolConfig,
             },
         },
         transport::{
@@ -27,12 +28,13 @@ use crate::{
                 EncryptedPacketBufferHandle,
             },
             session_update_delegate::SessionUpdateDelegate,
-            session::{SessionHandle, SessionAccess, SessionBase},
+            session::{self, SessionHandle, SessionAccess, SessionBase, Session},
             secure_session::SecureSession,
+            unauthenticated_session::UnauthenticatedSession,
         },
         system::{
             system_clock::{
-                self, Timestamp,
+                self, Timestamp, Timeout,
             },
             system_layer::{Layer, TimerCallbackContext},
             LayerImpl,
@@ -49,6 +51,7 @@ use crate::{
     chip_internal_log,
     chip_internal_log_impl,
     chip_log_error,
+    chip_log_progress,
 };
 
 #[cfg(feature="rmp_tickless_debug")]
@@ -476,7 +479,6 @@ impl ExchangeContexetPool {
         }
     }
 
-
     pub fn for_each_active_object<F>(&mut self, mut f: F)
         where
             F: FnMut(&mut ExchangeContext)
@@ -744,6 +746,88 @@ impl ReliableMessageMgr {
             }
 
             analytics_delegate.on_transmit_event(&event);
+        }
+    }
+
+    fn calculate_next_retrans_time(entry: &mut RetransTableEntry) {
+        let mut base_timeout = Timeout::from_secs(0);
+        let Ok(session_handle) = entry.ec.with(|ec: &ExchangeContext| ec.get_session_handle()) else {
+            chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannnot get sesson handle");
+            return;
+        };
+
+        // Check if we have received at least one application-level message
+        if entry.ec.with(|ec: &ExchangeContext| ec.has_received_at_least_one_message()).is_ok_and(|b| b) {
+            // If we have received at least one message, assume peer is active and use ActiveRetransTimeout
+            base_timeout = session_handle.with(|s: &Session| s.get_remote_mrp_config().m_active_retrans_timeout).unwrap_or(Timeout::from_secs(0));
+        } else {
+            // If we haven't received at least one message
+            // Choose active/idle timeout from PeerActiveMode of session per 4.11.2.1. Retransmissions.
+            base_timeout = session_handle.with(|s: &Session| s.get_mrp_base_timeout()).unwrap_or(Timeout::from_secs(0));
+        }
+
+        let backoff = Self::get_backoff(base_timeout, entry.send_count, false);
+        entry.next_retrans_time = system_clock::get_monotonic_timestamp().saturating_add(backoff);
+        #[cfg(feature="chip_progress_logging")]
+        {
+            use crate::chip::chip_lib::support::default_string::DefaultString;
+            use core::fmt::Write;
+
+            let Ok((config, session_id_for_logging, session_type)) = session_handle.with(|s: &Session| 
+                (s.get_remote_mrp_config().clone(), s.session_id_for_logging(), s.get_session_type())) 
+            else {
+                chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannot get remote config");
+                return;
+            };
+            let message_counter = entry.retained_buf.get_message_counter();
+            let Ok(fabric_index) = session_handle.with(|s: &Session|  s.get_fabric_index() ) else {
+                chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannot get session fabric_index");
+                return;
+            };
+            let mut destination = KUNDEFINED_NODE_ID;
+            let mut peer_is_active = false;
+
+            /*
+            if session_handle.with(|ss: &SecureSession| {
+                destination = ss.get_peer_node_id();
+                peer_is_active = ss.is_peer_active();
+            }).is_err() {
+                // not a secure session
+                let _ = session_handle.with(|us: &UnauthenticatedSession| {
+                    peer_is_active = us.is_peer_active();
+                });
+            }
+            */
+            if session::SessionType::KSecure == session_type {
+                let Ok((d, p)) = session_handle.with(|ss: &SecureSession| (ss.get_peer_node_id(), ss.is_peer_active())) else {
+                    chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannot get secure session");
+                    return;
+                };
+                destination = d;
+                peer_is_active = p;
+            } else if session::SessionType::KUnauthenticated == session_type {
+                let Ok(p) = session_handle.with(|us: &UnauthenticatedSession| us.is_peer_active()) else {
+                    chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannot get unauth session");
+                    return;
+                };
+                peer_is_active = p;
+            }
+            let Ok(ec_log_value) = entry.ec.with(|ec: &ExchangeContext| chip_log_value_exchange(ec)) else {
+                chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannot get ec");
+                return;
+            };
+
+            let mut peer_active_str = DefaultString::<6>::new();
+            if peer_is_active {
+                let _ = write!(&mut peer_active_str, "Active");
+            } else {
+                let _ = write!(&mut peer_active_str, "Idle");
+            }
+
+            chip_log_progress!(ExchangeManager, "??{} [E: {} S:{} M:{}] ({}) Msg Retransmission to {}:{:#X} scheduled for {}ms from now [State:{} II:{} AI:{} AT:{}]",
+                entry.send_count + 1, ec_log_value, session_id_for_logging, message_counter, session_type, fabric_index,
+                destination, backoff.as_millis(), peer_active_str, config.m_idle_retrans_timeout.as_millis(),
+                config.m_active_retrans_timeout.as_millis(), config.m_active_threshold_time.as_millis());
         }
     }
 }

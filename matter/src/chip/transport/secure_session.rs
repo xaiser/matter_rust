@@ -544,7 +544,7 @@ impl SecureSession {
         self.get_secure_session_type() == Type::Kpase
     }
 
-    fn is_peer_active(&self) -> bool {
+    pub fn is_peer_active(&self) -> bool {
         let now = get_monotonic_timestamp();
         if let Some(diff) = now.checked_sub(self.get_last_peer_activity_time()) {
             return diff < self.get_remote_mrp_config().m_active_threshold_time;
