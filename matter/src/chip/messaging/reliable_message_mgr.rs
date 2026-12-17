@@ -112,6 +112,7 @@ mod retrans_table {
             },
             messaging::{
                 reliable_message_protocol_config::CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE,
+                exchange_context::ExchangeContext,
             },
         }
     };
@@ -199,7 +200,7 @@ mod retrans_table {
             None
         }
 
-        pub fn release(&mut self, entry: EntryHandle) {
+        pub fn release(&mut self, entry: &EntryHandle) {
             for active in self.m_entries.iter_mut().filter(|e| e.as_ref().is_some_and(|e| {
                 if SharedEntry::ptr_eq(&e.inner, &entry.inner) {
                     true
@@ -209,6 +210,9 @@ mod retrans_table {
             })) {
                 *active = None;
             }
+        }
+
+        pub fn release_at(&mut self, ec: &ExchangeContext) {
         }
 
         pub fn release_all(&mut self) {
@@ -397,10 +401,10 @@ mod retrans_table {
             let handle = handle.unwrap();
             assert_eq!(1, table.allocated());
 
-            table.release(handle.clone());
+            table.release(&handle);
             assert_eq!(0, table.allocated());
             // release not existed entry is no-effect
-            table.release(handle);
+            table.release(&handle);
         }
 
         #[test]
@@ -610,9 +614,11 @@ impl ReliableMessageMgr {
     /*
      *  Clear entries matching a specified ExchangeContext.
      *
-     *
      */
-    pub fn clear_retrans_table(&mut self, _rc: &impl ReliableMessageContext) {
+    pub fn clear_retrans_table(&mut self, rc: &impl ReliableMessageContext) {
+        let ec = rc.get_exchange_context_const();
+
+        self.m_retrans_table.release_at(ec);
     }
 
     pub fn get_backoff(base_interval: Duration, send_count: u8, compute_max_possible: bool) -> Duration {
@@ -787,17 +793,6 @@ impl ReliableMessageMgr {
             let mut destination = KUNDEFINED_NODE_ID;
             let mut peer_is_active = false;
 
-            /*
-            if session_handle.with(|ss: &SecureSession| {
-                destination = ss.get_peer_node_id();
-                peer_is_active = ss.is_peer_active();
-            }).is_err() {
-                // not a secure session
-                let _ = session_handle.with(|us: &UnauthenticatedSession| {
-                    peer_is_active = us.is_peer_active();
-                });
-            }
-            */
             if session::SessionType::KSecure == session_type {
                 let Ok((d, p)) = session_handle.with(|ss: &SecureSession| (ss.get_peer_node_id(), ss.is_peer_active())) else {
                     chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannot get secure session");
@@ -829,6 +824,13 @@ impl ReliableMessageMgr {
                 destination, backoff.as_millis(), peer_active_str, config.m_idle_retrans_timeout.as_millis(),
                 config.m_active_retrans_timeout.as_millis(), config.m_active_threshold_time.as_millis());
         }
+    }
+
+    fn clear_retrans_table_with(&mut self, entry: &EntryHandle) {
+        self.m_retrans_table.release(entry);
+
+        // Expire any virtual ticks that have expired so all wakeup sources reflect the current time
+        self.start_timer();
     }
 }
 
