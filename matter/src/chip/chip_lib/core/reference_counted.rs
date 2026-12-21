@@ -345,6 +345,13 @@ pub mod rc {
             ptr::addr_eq(this.ptr.as_ptr(), other.ptr.as_ptr())
         }
 
+        #[inline]
+        pub fn value_ptr_eq(this: &Self, other: *const T) -> bool {
+            unsafe {
+                ptr::addr_eq(ptr::addr_of!((*this.ptr.as_ptr()).value), other)
+            }
+        }
+
         pub fn into_raw_with_allocator(this: Self) -> (* const T, * mut A) {
             let this = core::mem::ManuallyDrop::new(this);
             let alloc = this.alloc;
@@ -503,6 +510,33 @@ pub mod rc {
             assert_eq!(1, TestRc::strong_count(&e));
             assert_eq!(0, TestRc::weak_count(&e));
             assert!(TestRc::is_unique(&e));
+        }
+
+        #[test]
+        fn compare_rc() {
+            let mut pool = create_object_pool!(TestRcInner, POOL_SIZE);
+            let e = TestRc::try_new_in(StubElement::new(0), &mut pool);
+            let e = e.unwrap();
+
+            let e_clone = e.clone();
+
+            assert!(TestRc::ptr_eq(&e, &e_clone));
+        }
+
+        #[test]
+        fn compare_rc_ptr() {
+            let mut pool = create_object_pool!(TestRcInner, POOL_SIZE);
+            let e = TestRc::try_new_in(StubElement::new(0), &mut pool);
+            let mut e = e.unwrap();
+
+            let e_ptr = {
+                let e_ptr = TestRc::get_mut(&mut e);
+                assert!(e_ptr.is_some());
+
+                e_ptr.unwrap() as *const StubElement
+            };
+
+            assert!(TestRc::value_ptr_eq(&e, e_ptr));
         }
 
         #[test]

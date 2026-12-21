@@ -44,6 +44,7 @@ use crate::{
     ChipErrorResult,
     chip_core_error, chip_sdk_error,
     chip_error_no_memory,
+    chip_error_incorrect_state,
     chip_ok,
 
     chip_static_assert,
@@ -98,6 +99,10 @@ impl RetransTableEntry {
             initial_sent_time: Timestamp::default(),
         }
     }
+
+    pub fn has_exchange_context(&self, other_ec: *const ExchangeContext) -> bool {
+        ExchangeHandle::value_ptr_eq(&self.ec, other_ec)
+    }
 }
 
 mod retrans_table {
@@ -111,6 +116,7 @@ mod retrans_table {
                 },
             },
             messaging::{
+                reliable_message_context::ReliableMessageContext,
                 reliable_message_protocol_config::CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE,
                 exchange_context::ExchangeContext,
             },
@@ -212,7 +218,18 @@ mod retrans_table {
             }
         }
 
-        pub fn release_at(&mut self, ec: &ExchangeContext) {
+        pub fn release_at(&mut self, rc: &impl ReliableMessageContext) {
+            // TODO: must find a more reliable way to delete becauses pointer compare like this is
+            // not safe.
+            let ec = rc.get_exchange_context_const();
+            for active in self.m_entries.iter_mut().filter(|e| e.as_ref().is_some_and(|e| {
+                e.with(|entry: &RetransTableEntry| {
+                    entry.has_exchange_context(ec)
+                }).is_ok_and(|b| b)
+            })) {
+                *active = None;
+                break;
+            }
         }
 
         pub fn release_all(&mut self) {
@@ -405,6 +422,23 @@ mod retrans_table {
             assert_eq!(0, table.allocated());
             // release not existed entry is no-effect
             table.release(&handle);
+        }
+
+        #[test]
+        fn create_and_release_at() {
+            let mut table = Table::new();
+            let (_ctx, ec_handle) = TestContext::setup();
+
+            let handle = table.create(RetransTableEntry::new(ec_handle.clone()));
+            assert!(handle.is_some());
+            let handle = handle.unwrap();
+            assert_eq!(1, table.allocated());
+
+            assert!(ec_handle.with(|ec: &ExchangeContext| {
+                table.release_at(ec)
+            }).is_ok());
+
+            assert_eq!(0, table.allocated());
         }
 
         #[test]
@@ -616,9 +650,7 @@ impl ReliableMessageMgr {
      *
      */
     pub fn clear_retrans_table(&mut self, rc: &impl ReliableMessageContext) {
-        let ec = rc.get_exchange_context_const();
-
-        self.m_retrans_table.release_at(ec);
+        self.m_retrans_table.release_at(rc);
     }
 
     pub fn get_backoff(base_interval: Duration, send_count: u8, compute_max_possible: bool) -> Duration {
@@ -831,6 +863,29 @@ impl ReliableMessageMgr {
 
         // Expire any virtual ticks that have expired so all wakeup sources reflect the current time
         self.start_timer();
+    }
+
+    fn send_from_retrans_table(&mut self, entry: &EntryHandle) -> ChipErrorResult {
+        let Ok(exchange_handle) = entry.with(|e: &RetransTableEntry| e.ec.clone()) else {
+            return Err(chip_error_incorrect_state!());
+        };
+
+        let Ok(Some(session_handle)) = exchange_handle.with(|ec: &ExchangeContext| {
+            if !ec.has_session_handle() {
+                // Using same error message for all errors to reduce code size.
+                chip_log_error!(ExchangeManager,
+                    "Crit-err {} when sending CHIP MessageCounter:{} on exchange {}, send tries {}",
+                    chip_error_incorrect_state!(), entry.retained_buf.get_message_counter(),
+                    chip_log_value_exchange(ec), entry.send_count);
+                return None;
+            }
+
+            Some(ec.get_session_handle())
+        }) else {
+            return Err(chip_error_incorrect_state!());
+        };
+
+        chip_ok!()
     }
 }
 

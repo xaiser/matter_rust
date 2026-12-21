@@ -347,6 +347,14 @@ pub mod shared {
             SharedExchangeContext::ptr_eq(&a.ec, &b.ec)
         }
 
+        pub fn value_ptr_eq(a: &Self, b: *const ExchangeContext) -> bool {
+            if let Ok(this) = a.ec.try_borrow() {
+                core::ptr::eq(&(*this), b)
+            } else {
+                false
+            }
+        }
+
         pub fn weak(&self) -> WeakExchangeContextHandle {
             WeakExchangeContextHandle::new_with(SharedExchangeContext::downgrade(&self.ec))
         }
