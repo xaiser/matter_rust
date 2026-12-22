@@ -530,12 +530,12 @@ pub mod exchange_context {
     }
 
     impl SessionAccess for ExchangeSessionHolder {
-        fn with<ST: Variant, R>(&self, f: impl Fn(&ST) -> R) -> Result<R, AccessError>
+        fn with<ST: Variant, R>(&self, mut f: impl FnMut(&ST) -> R) -> Result<R, AccessError>
         {
             self.session_holder.with(f)
         }
 
-        fn with_mut<ST: Variant, R>(&mut self, f: impl Fn(&mut ST) -> R) -> Result<R, AccessError>
+        fn with_mut<ST: Variant, R>(&mut self, mut f: impl FnMut(&mut ST) -> R) -> Result<R, AccessError>
         {
             self.session_holder.with_mut(f)
         }
@@ -1295,7 +1295,7 @@ pub mod exchange_context {
                     },
                     secure_session_table::SecureSessionTable,
                     secure_session::{self, SecureSession},
-                    session_mgr::SessionManagerTrait,
+                    session_mgr::{ SessionManagerTrait, EncryptedPacketBufferHandle},
                     session::{
                         SessionHandle, SharedSession,
                     },
@@ -1453,6 +1453,8 @@ pub mod exchange_context {
                 fn system_layer(&mut self) -> Option<&mut dyn Layer> { Some(&mut self.system_layer as _) }
 
                 fn expire_all_sessions_for_fabric(&mut self, _fabric_index: FabricIndex) { }
+
+                fn send_prepared_message(&self, _session_handle: &SessionHandle, _prepared_message: &EncryptedPacketBufferHandle) -> ChipErrorResult { chip_ok!() }
             }
 
 

@@ -229,6 +229,8 @@ pub trait SessionManagerTrait{
     fn system_layer(&mut self) -> Option<&mut dyn Layer>;
 
     fn expire_all_sessions_for_fabric(&mut self, fabric_index: FabricIndex);
+
+    fn send_prepared_message(&self, session_handle: &SessionHandle, prepared_message: &EncryptedPacketBufferHandle) -> ChipErrorResult;
 }
 
 pub struct SessionManager<'d, Dep: Dependencies<'d> + 'd>
@@ -847,81 +849,6 @@ impl<'d, Dep: Dependencies<'d> + 'd> SessionManager<'d, Dep>
         }
 
         Ok(EncryptedPacketBufferHandle::mark_encrypted(message))
-    }
-
-    pub fn send_prepared_message(&self, session_handle: &SessionHandle, prepared_message: &EncryptedPacketBufferHandle) -> ChipErrorResult {
-        verify_or_return_error!(self.m_state == State::Kinitialized, Err(chip_error_incorrect_state!()));
-        verify_or_return_error!(!prepared_message.get_raw().is_null(), Err(chip_error_invalid_argument!()));
-        let current_session_type = session_handle.try_ref().map_err(|_| chip_error_incorrect_state!())?.get_session_type();
-        let destination = {
-            match current_session_type {
-                SessionType::KGroupOutgoing => {
-                    if let Ok(session_ref) = session_handle.try_ref() &&
-                        let Some(group_session) = OutgoginGroupSessionAsRef::as_ref(&(*session_ref))
-                    {
-                        let fabric_id = {
-                            if let Some(table) = self.m_fabric_table.as_ref() {
-                                unsafe {
-                                    table.as_ref().find_fabric_with_index(session_ref.get_fabric_index()).
-                                        ok_or(chip_error_invalid_argument!())?.get_fabric_id()
-                                }
-                            } else {
-                                return Err(chip_error_internal!());
-                            }
-                        };
-
-                        PeerAddress::multicast(fabric_id, group_session.get_group_id())
-                    } else {
-                        return Err(chip_error_internal!());
-                    }
-                },
-                SessionType::KSecure => {
-                    if let Ok(mut session_ref) = session_handle.try_mut() &&
-                        let Some(secure_session) = SecureSessionAsMut::as_mut(&mut (*session_ref)) 
-                    {
-                        secure_session.mark_active();
-
-                        secure_session.get_peer_address().clone()
-                    } else {
-                        return Err(chip_error_internal!());
-                    }
-                },
-                SessionType::KUnauthenticated => {
-                    if let Ok(mut session_ref) = session_handle.try_mut() &&
-                        let Some(session) = UnauthenticatedSessionAsMut::as_mut(&mut (*session_ref)) 
-                    {
-                        session.mark_active();
-
-                        session.get_peer_address().clone()
-                    } else {
-                        return Err(chip_error_internal!());
-                    }
-                },
-                _ => {
-                    return Err(chip_error_internal!());
-                }
-            }
-        };
-
-        let msg_buf = prepared_message.cast_to_writable().ok_or(chip_error_invalid_argument!())?;
-        verify_or_return_error!(!msg_buf.is_null(), Err(chip_error_invalid_argument!()));
-        verify_or_return_error!(!msg_buf.has_chained_buffer(), Err(chip_error_invalid_message_length!()));
-
-        if let Some(mut transport_ptr) = self.m_transport_mgr {
-            //let transport_mgr: &mut TMB = unsafe { transport_ptr.as_mut() };
-            let transport_mgr: &mut Dep::TransportMgr = unsafe { transport_ptr.as_mut() };
-            let result = transport_mgr.send_message(destination, msg_buf);
-            #[cfg(feature = "chip_error_logging")]
-            {
-                if let Some(e) = result.clone().err() {
-                    chip_log_error!(Inet, "SendMessage() to {} failed: {}", destination, e);
-                }
-            }
-
-            result
-        } else {
-            Err(chip_error_incorrect_state!())
-        }
     }
 
     pub fn expire_all_sessions(&mut self, node: &ScopedNodeId) {
@@ -1969,6 +1896,81 @@ impl<'d, Dep: Dependencies<'d> + 'd> SessionManagerTrait for SessionManager<'d, 
             let handle = SessionHandle::new_with(shared_session);
             mark_for_evication(handle);
         });
+    }
+
+    fn send_prepared_message(&self, session_handle: &SessionHandle, prepared_message: &EncryptedPacketBufferHandle) -> ChipErrorResult {
+        verify_or_return_error!(self.m_state == State::Kinitialized, Err(chip_error_incorrect_state!()));
+        verify_or_return_error!(!prepared_message.get_raw().is_null(), Err(chip_error_invalid_argument!()));
+        let current_session_type = session_handle.try_ref().map_err(|_| chip_error_incorrect_state!())?.get_session_type();
+        let destination = {
+            match current_session_type {
+                SessionType::KGroupOutgoing => {
+                    if let Ok(session_ref) = session_handle.try_ref() &&
+                        let Some(group_session) = OutgoginGroupSessionAsRef::as_ref(&(*session_ref))
+                    {
+                        let fabric_id = {
+                            if let Some(table) = self.m_fabric_table.as_ref() {
+                                unsafe {
+                                    table.as_ref().find_fabric_with_index(session_ref.get_fabric_index()).
+                                        ok_or(chip_error_invalid_argument!())?.get_fabric_id()
+                                }
+                            } else {
+                                return Err(chip_error_internal!());
+                            }
+                        };
+
+                        PeerAddress::multicast(fabric_id, group_session.get_group_id())
+                    } else {
+                        return Err(chip_error_internal!());
+                    }
+                },
+                SessionType::KSecure => {
+                    if let Ok(mut session_ref) = session_handle.try_mut() &&
+                        let Some(secure_session) = SecureSessionAsMut::as_mut(&mut (*session_ref)) 
+                    {
+                        secure_session.mark_active();
+
+                        secure_session.get_peer_address().clone()
+                    } else {
+                        return Err(chip_error_internal!());
+                    }
+                },
+                SessionType::KUnauthenticated => {
+                    if let Ok(mut session_ref) = session_handle.try_mut() &&
+                        let Some(session) = UnauthenticatedSessionAsMut::as_mut(&mut (*session_ref)) 
+                    {
+                        session.mark_active();
+
+                        session.get_peer_address().clone()
+                    } else {
+                        return Err(chip_error_internal!());
+                    }
+                },
+                _ => {
+                    return Err(chip_error_internal!());
+                }
+            }
+        };
+
+        let msg_buf = prepared_message.cast_to_writable().ok_or(chip_error_invalid_argument!())?;
+        verify_or_return_error!(!msg_buf.is_null(), Err(chip_error_invalid_argument!()));
+        verify_or_return_error!(!msg_buf.has_chained_buffer(), Err(chip_error_invalid_message_length!()));
+
+        if let Some(mut transport_ptr) = self.m_transport_mgr {
+            //let transport_mgr: &mut TMB = unsafe { transport_ptr.as_mut() };
+            let transport_mgr: &mut Dep::TransportMgr = unsafe { transport_ptr.as_mut() };
+            let result = transport_mgr.send_message(destination, msg_buf);
+            #[cfg(feature = "chip_error_logging")]
+            {
+                if let Some(e) = result.clone().err() {
+                    chip_log_error!(Inet, "SendMessage() to {} failed: {}", destination, e);
+                }
+            }
+
+            result
+        } else {
+            Err(chip_error_incorrect_state!())
+        }
     }
 }
 

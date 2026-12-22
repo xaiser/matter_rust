@@ -31,6 +31,7 @@ use crate::{
             session::{self, SessionHandle, SessionAccess, SessionBase, Session},
             secure_session::SecureSession,
             unauthenticated_session::UnauthenticatedSession,
+            session_update_delegate::SessionUpdateDelegateTrait,
         },
         system::{
             system_clock::{
@@ -45,6 +46,7 @@ use crate::{
     chip_core_error, chip_sdk_error,
     chip_error_no_memory,
     chip_error_incorrect_state,
+    chip_error_internal,
     chip_ok,
 
     chip_static_assert,
@@ -749,7 +751,7 @@ impl ReliableMessageMgr {
         }
     }
 
-    fn notify_message_send_analytics(&self, entry: &RetransTableEntry, session_handle: &SessionHandle, event_type: &EventType) {
+    fn notify_message_send_analytics(&self, entry: &EntryHandle, session_handle: &SessionHandle, event_type: EventType) {
         #[cfg(feature="chip_config_mrp_analytics_enabled")]
         {
             let Ok((is_case, fabric_index, destination)) = session_handle.with(|ss: &SecureSession| {
@@ -763,7 +765,9 @@ impl ReliableMessageMgr {
 
             let Some(analytics_delegate) = self.m_analytics_delegate.as_ref() else { return; };
 
-            let message_counter = entry.retained_buf.get_message_counter();
+            let Ok((message_counter, send_count)) = entry.with(|entry: &RetransTableEntry| 
+                (entry.retained_buf.get_message_counter(), entry.send_count)) else { return; };
+
             let mut event = TransmitEvent {
                 node_id: destination,
                 fabric_index,
@@ -775,7 +779,7 @@ impl ReliableMessageMgr {
             };
 
             if event.event_type == EventType::Kretransmission {
-                event.retransmission_count = Some(entry.send_count);
+                event.retransmission_count = Some(send_count);
             }
 
             if event.event_type == EventType::Kacknowledged {
@@ -787,15 +791,19 @@ impl ReliableMessageMgr {
         }
     }
 
-    fn calculate_next_retrans_time(entry: &mut RetransTableEntry) {
+    fn calculate_next_retrans_time(entry: &mut EntryHandle) {
         let mut base_timeout = Timeout::from_secs(0);
-        let Ok(session_handle) = entry.ec.with(|ec: &ExchangeContext| ec.get_session_handle()) else {
+        let Ok(ec_handle) = entry.with(|entry: &RetransTableEntry| entry.ec.clone()) else {
+            chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannnot get ec handle");
+            return;
+        };
+        let Ok(session_handle) = ec_handle.with(|ec: &ExchangeContext| ec.get_session_handle()) else {
             chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannnot get sesson handle");
             return;
         };
 
         // Check if we have received at least one application-level message
-        if entry.ec.with(|ec: &ExchangeContext| ec.has_received_at_least_one_message()).is_ok_and(|b| b) {
+        if ec_handle.with(|ec: &ExchangeContext| ec.has_received_at_least_one_message()).is_ok_and(|b| b) {
             // If we have received at least one message, assume peer is active and use ActiveRetransTimeout
             base_timeout = session_handle.with(|s: &Session| s.get_remote_mrp_config().m_active_retrans_timeout).unwrap_or(Timeout::from_secs(0));
         } else {
@@ -804,8 +812,18 @@ impl ReliableMessageMgr {
             base_timeout = session_handle.with(|s: &Session| s.get_mrp_base_timeout()).unwrap_or(Timeout::from_secs(0));
         }
 
-        let backoff = Self::get_backoff(base_timeout, entry.send_count, false);
-        entry.next_retrans_time = system_clock::get_monotonic_timestamp().saturating_add(backoff);
+        //let backoff = Self::get_backoff(base_timeout, entry.send_count, false);
+        //entry.next_retrans_time = system_clock::get_monotonic_timestamp().saturating_add(backoff);
+        let Ok(backoff) = entry.with_mut(|entry: &mut RetransTableEntry| { 
+            let backoff = Self::get_backoff(base_timeout, entry.send_count, false);
+            entry.next_retrans_time = system_clock::get_monotonic_timestamp().saturating_add(backoff);
+
+            backoff
+        })
+        else {
+            chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannnot get entry handle");
+            return;
+        };
         #[cfg(feature="chip_progress_logging")]
         {
             use crate::chip::chip_lib::support::default_string::DefaultString;
@@ -817,7 +835,12 @@ impl ReliableMessageMgr {
                 chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannot get remote config");
                 return;
             };
-            let message_counter = entry.retained_buf.get_message_counter();
+            let Ok((message_counter, send_count)) = entry.with(|entry: &RetransTableEntry| 
+                (entry.retained_buf.get_message_counter(), entry.send_count)) 
+            else {
+                chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannnot get entry handle");
+                return;
+            };
             let Ok(fabric_index) = session_handle.with(|s: &Session|  s.get_fabric_index() ) else {
                 chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannot get session fabric_index");
                 return;
@@ -839,7 +862,7 @@ impl ReliableMessageMgr {
                 };
                 peer_is_active = p;
             }
-            let Ok(ec_log_value) = entry.ec.with(|ec: &ExchangeContext| chip_log_value_exchange(ec)) else {
+            let Ok(ec_log_value) = ec_handle.with(|ec: &ExchangeContext| chip_log_value_exchange(ec)) else {
                 chip_log_error!(ExchangeManager, "calculate_next_retrans_time cannot get ec");
                 return;
             };
@@ -852,7 +875,7 @@ impl ReliableMessageMgr {
             }
 
             chip_log_progress!(ExchangeManager, "??{} [E: {} S:{} M:{}] ({}) Msg Retransmission to {}:{:#X} scheduled for {}ms from now [State:{} II:{} AI:{} AT:{}]",
-                entry.send_count + 1, ec_log_value, session_id_for_logging, message_counter, session_type, fabric_index,
+                send_count + 1, ec_log_value, session_id_for_logging, message_counter, session_type, fabric_index,
                 destination, backoff.as_millis(), peer_active_str, config.m_idle_retrans_timeout.as_millis(),
                 config.m_active_retrans_timeout.as_millis(), config.m_active_threshold_time.as_millis());
         }
@@ -865,7 +888,7 @@ impl ReliableMessageMgr {
         self.start_timer();
     }
 
-    fn send_from_retrans_table(&mut self, entry: &EntryHandle) -> ChipErrorResult {
+    fn send_from_retrans_table(&mut self, entry: &mut EntryHandle) -> ChipErrorResult {
         let Ok(exchange_handle) = entry.with(|e: &RetransTableEntry| e.ec.clone()) else {
             return Err(chip_error_incorrect_state!());
         };
@@ -873,10 +896,15 @@ impl ReliableMessageMgr {
         let Ok(Some(session_handle)) = exchange_handle.with(|ec: &ExchangeContext| {
             if !ec.has_session_handle() {
                 // Using same error message for all errors to reduce code size.
-                chip_log_error!(ExchangeManager,
-                    "Crit-err {} when sending CHIP MessageCounter:{} on exchange {}, send tries {}",
-                    chip_error_incorrect_state!(), entry.retained_buf.get_message_counter(),
-                    chip_log_value_exchange(ec), entry.send_count);
+                if entry.with(|entry: &RetransTableEntry| {
+                    chip_log_error!(ExchangeManager,
+                        "Crit-err {} when sending CHIP MessageCounter:{} on exchange {}, send tries {}",
+                        chip_error_incorrect_state!(), entry.retained_buf.get_message_counter(),
+                        chip_log_value_exchange(ec), entry.send_count);
+                }).is_err(){
+                    chip_log_error!(ExchangeManager, "cannot get retrans entry in send_from_retrans_table");
+                }
+                self.clear_retrans_table_with(entry);
                 return None;
             }
 
@@ -885,7 +913,65 @@ impl ReliableMessageMgr {
             return Err(chip_error_incorrect_state!());
         };
 
-        chip_ok!()
+        let exchange_mgr = {
+            if let Ok(Some(ec_mgr_ptr)) = exchange_handle.with(|ec: &ExchangeContext| ec.get_exchange_mgr()) {
+                unsafe { ec_mgr_ptr.as_ref() }
+            } else {
+                chip_log_error!(ExchangeManager, "cannot get ec mgr in send_from_retrans_table");
+                return Err(chip_error_incorrect_state!());
+            }
+        };
+
+        let Some(session_mgr) = exchange_mgr.get_session_manager() else {
+            chip_log_error!(ExchangeManager, "cannot get sesion mgr in send_from_retrans_table");
+            return Err(chip_error_incorrect_state!());
+        };
+
+        match entry.with(|entry: &RetransTableEntry| {
+            session_mgr.send_prepared_message(&session_handle, &entry.retained_buf)
+        }) {
+            Ok(Ok(())) => {
+                let _ = Self::calculate_next_retrans_time(entry);
+                self.notify_message_send_analytics(entry, &session_handle, EventType::Kretransmission);
+                #[cfg(feature="chip_config_resolve_peer_on_first_transmit_failure")]
+                {
+                    // After the first failure notify session manager to refresh device data
+                    if entry.with(|entry: &RetransTableEntry| entry.send_count).is_ok_and(|c| c == 1) &&
+                        let Some(delegate) = self.m_session_update_delegate.as_mut() &&
+                            session_handle.with(|ss: &SecureSession| {
+                                if ss.is_case_session() {
+                                    delegate.update_peer_address(ss.get_peer());
+                                    true
+                                } else {
+                                    false
+                                }
+                            }).is_ok_and(|b| b)
+                    {
+                        chip_log_detail!(ExchangeManager, "Notify session manager to update peer address");
+                    }
+                }
+                chip_ok!()
+            },
+            Ok(Err(e)) => {
+                // Remove from table
+                // Using same error message for all errors to reduce code size.
+                if entry.with(|entry: &RetransTableEntry| {
+                    let ec = exchange_handle.with(|ec: &ExchangeContext| chip_log_value_exchange(ec)).unwrap_or("".into());
+                    chip_log_error!(ExchangeManager,
+                        "Crit-err {} when sending CHIP MessageCounter:{} on exchange {}, send tries {}",
+                        chip_error_incorrect_state!(), entry.retained_buf.get_message_counter(),
+                        ec, entry.send_count);
+                }).is_err(){
+                    chip_log_error!(ExchangeManager, "cannot get retrans entry in send_from_retrans_table");
+                }
+                self.clear_retrans_table_with(entry);
+
+                Err(e)
+            }
+            Err(e) => {
+                Err(chip_error_internal!())
+            }
+        }
     }
 }
 
