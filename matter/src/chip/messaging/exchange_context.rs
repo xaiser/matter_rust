@@ -485,7 +485,7 @@ pub mod exchange_context {
             msg_type, chip_log_value_protocol_id(&protocol_id), message_counter, chip_log_value_exchange(ec));
     }
 
-    pub(super) struct ExchangeSessionHolder {
+    pub struct ExchangeSessionHolder {
         pub session_holder: SessionHolder,
     }
 
@@ -647,11 +647,11 @@ pub mod exchange_context {
             ec
         }
 
-        pub(super) fn set_session(&mut self, holder: ExchangeSessionHolder) {
+        pub fn set_session(&mut self, holder: ExchangeSessionHolder) {
             self.m_session = holder;
         }
 
-        pub(super) fn grab(&mut self, session: SessionHandle) -> Result<(), SessionHandle> {
+        pub fn grab(&mut self, session: SessionHandle) -> Result<(), SessionHandle> {
             self.m_session.grab(session)
         }
 
@@ -1551,7 +1551,7 @@ pub mod exchange_context {
             fn do_clsoe() {
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 let id = 1u16;
 
@@ -1585,7 +1585,7 @@ pub mod exchange_context {
             fn do_clsoe_twice() {
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 let id = 1u16;
 
@@ -1628,7 +1628,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
                 let id = 1u16;
 
                 // to create a secure session
@@ -1701,7 +1701,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
                 let id = 1u16;
 
                 // to create a secure session
@@ -1734,7 +1734,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
                 let id = 1u16;
 
                 // to create a secure session
@@ -1778,7 +1778,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
                 let id = 1u16;
 
                 // to create a secure session
@@ -1821,7 +1821,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
                 let id = 1u16;
 
                 // to create a secure session
@@ -1852,7 +1852,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
                 let id = 1u16;
 
                 // to create a secure session
@@ -1885,7 +1885,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
                 let id = 1u16;
 
                 // to create a secure session
@@ -1937,7 +1937,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
                 let id = 1u16;
 
                 // to create a secure session
@@ -1982,7 +1982,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
                 let id = 1u16;
 
                 // to create a secure session
@@ -2037,7 +2037,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2067,7 +2067,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2096,7 +2096,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2126,7 +2126,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2156,7 +2156,7 @@ pub mod exchange_context {
 
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2181,7 +2181,7 @@ pub mod exchange_context {
                 let id = 1u16;
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2221,7 +2221,7 @@ pub mod exchange_context {
                 let id = 1u16;
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2264,7 +2264,7 @@ pub mod exchange_context {
                 let id = 1u16;
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2302,7 +2302,7 @@ pub mod exchange_context {
                 let id = 1u16;
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2339,7 +2339,7 @@ pub mod exchange_context {
                 let id = 1u16;
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2376,7 +2376,7 @@ pub mod exchange_context {
                 let id = 1u16;
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2417,7 +2417,7 @@ pub mod exchange_context {
                 let id = 1u16;
                 let mut mgr = ExchangeManager::new();
                 let session_mgr = MockSessionMgr::new();
-                let _ = mgr.init(NonNull::from_ref(&session_mgr));
+                let _ = mgr.init(Some(NonNull::from_ref(&session_mgr)));
 
                 // to create a secure session
                 let mut table = SecureSessionTable::new();
@@ -2482,7 +2482,7 @@ pub mod exchange_context {
 
                 let id = 1u16;
                 let mut mgr = ExchangeManager::new();
-                let _ = mgr.init(NonNull::from_ref(&rs.sm));
+                let _ = mgr.init(Some(NonNull::from_ref(&rs.sm)));
 
                 // delegate
                 static CLOSE_CALLS: AtomicUsize = AtomicUsize::new(0);
@@ -2522,7 +2522,7 @@ pub mod exchange_context {
 
                 let id = 1u16;
                 let mut mgr = ExchangeManager::new();
-                let _ = mgr.init(NonNull::from_ref(&rs.sm));
+                let _ = mgr.init(Some(NonNull::from_ref(&rs.sm)));
 
                 // delegate
                 static CLOSE_CALLS: AtomicUsize = AtomicUsize::new(0);
@@ -2545,5 +2545,5 @@ pub mod exchange_context {
     } // end of mod tests
 } // end of mod exchange context
 
-pub use exchange_context::ExchangeContext;
+pub use exchange_context::{ExchangeContext, ExchangeSessionHolder};
 pub use shared::{ExchangeContextHandle, WeakExchangeContextHandle};

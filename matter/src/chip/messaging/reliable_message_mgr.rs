@@ -373,7 +373,7 @@ mod retrans_table {
 
                 // create a Exchange Context
                 let id = 1u16;
-                let _ = ctx.ec_mgr.init(NonNull::from_ref(&ctx.rs.sm));
+                let _ = ctx.ec_mgr.init(Some(NonNull::from_ref(&ctx.rs.sm)));
                 let ec_handle = try_new_handle_with(addr_of_mut!(ctx.ec_alloactor), Some(NonNull::from_ref(&ctx.ec_mgr)), 
                     id, session_handle, false, None, false);
                 assert!(ec_handle.is_ok());
@@ -995,14 +995,14 @@ mod tests {
             messaging::{
                 exchange_context::{
                     shared::{new_exchange_context_alloactor, Alloactor as ECAllactor, try_new_handle_with},
-                    ExchangeContext, Access, ExchangeContextTrait, ExchangeContextHandle,
+                    ExchangeContext, Access, ExchangeContextTrait, ExchangeContextHandle, ExchangeSessionHolder,
                 },
                 exchange_mgr::ExchangeManager,
                 reliable_message_protocol_config::{ReliableMessageProtocolConfig, CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE},
             },
         },
     };
-    use core::ptr::{NonNull, addr_of_mut};
+    use core::ptr::{NonNull, addr_of_mut, addr_of};
 
     struct TestContext<'a> {
         pub rs: Resource<'a>,
@@ -1011,7 +1011,7 @@ mod tests {
     }
 
     impl TestContext<'static> {
-        pub fn setup() -> (Self, ExchangeContextHandle) {
+        pub fn setup(ec_close: bool) -> (Self, ExchangeContextHandle) {
             let mut ctx = Self {
                 rs: setup().unwrap(),
                 ec_alloactor: new_exchange_context_alloactor(),
@@ -1036,14 +1036,24 @@ mod tests {
 
             // create a Exchange Context
             let id = 1u16;
-            let _ = ctx.ec_mgr.init(NonNull::from_ref(&ctx.rs.sm));
+            let _ = ctx.ec_mgr.init(Some(NonNull::from_ref(&ctx.rs.sm)));
             let ec_handle = try_new_handle_with(addr_of_mut!(ctx.ec_alloactor), Some(NonNull::from_ref(&ctx.ec_mgr)), 
                 id, session_handle, false, None, false);
             assert!(ec_handle.is_ok());
             let mut ec_handle = ec_handle.unwrap();
-            let _ = ec_handle.with_mut(|ec: &mut ExchangeContext| ec.close());
+            if ec_close {
+                let _ = ec_handle.with_mut(|ec: &mut ExchangeContext| ec.close());
+            }
 
             (ctx, ec_handle)
+        }
+
+        pub fn setup_and_close_ec() -> (Self, ExchangeContextHandle) {
+            Self::setup(true)
+        }
+
+        pub fn setup_and_open_ec() -> (Self, ExchangeContextHandle) {
+            Self::setup(false)
         }
     }
 
@@ -1083,7 +1093,7 @@ mod tests {
         #[test]
         fn allocate_one() {
             let mut pool = ExchangeContexetPool::new();
-            let (_ctx, ec_handle) = TestContext::setup();
+            let (_ctx, ec_handle) = TestContext::setup_and_close_ec();
 
             assert_eq!(0, pool.allocated());
             assert!(pool.add(ec_handle.weak()).is_ok());
@@ -1093,7 +1103,7 @@ mod tests {
         #[test]
         fn allocate_too_much() {
             let mut pool = ExchangeContexetPool::new();
-            let (_ctx, ec_handle) = TestContext::setup();
+            let (_ctx, ec_handle) = TestContext::setup_and_close_ec();
 
             for _ in 0..CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE {
                 assert!(pool.add(ec_handle.weak()).is_ok());
@@ -1105,7 +1115,7 @@ mod tests {
         #[test]
         fn allocate_and_release() {
             let mut pool = ExchangeContexetPool::new();
-            let (_ctx, ec_handle) = TestContext::setup();
+            let (_ctx, ec_handle) = TestContext::setup_and_close_ec();
 
             assert_eq!(0, pool.allocated());
             assert!(pool.add(ec_handle.weak()).is_ok());
@@ -1117,7 +1127,7 @@ mod tests {
         #[test]
         fn for_each() {
             let mut pool = ExchangeContexetPool::new();
-            let (_ctx, ec_handle) = TestContext::setup();
+            let (_ctx, ec_handle) = TestContext::setup_and_close_ec();
 
             for _ in 0..CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE {
                 assert!(pool.add(ec_handle.weak()).is_ok());
@@ -1131,5 +1141,163 @@ mod tests {
 
             assert_eq!(CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE, count);
         }
+    } // end of mod context_pool
+
+
+    #[test]
+    fn send_from_retrans_table_successfully() {
+        let mut mgr = ReliableMessageMgr::new();
+        let (mut ctx, mut ec_handle) = TestContext::setup_and_open_ec();
+
+        let (session_handle, msg) = prepare_secure_message(&mut ctx.rs);
+        // a trick to not clone session in the with_mut
+        let mut session = Some(session_handle);
+        assert!(msg.is_ok());
+        let msg = msg.unwrap();
+
+        assert!(ec_handle.with_mut(|ec: &mut ExchangeContext| ec.grab(session.take().unwrap())).is_ok());
+        let mut ec_to_close = ec_handle.clone();
+
+        let mut entry = RetransTableEntry::new(ec_handle);
+        entry.retained_buf = msg;
+
+        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+
+        assert!(mgr.send_from_retrans_table(&mut entry_handle).is_ok());
+        let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
+    }
+
+    #[test]
+    fn send_from_retrans_table_cannot_get_entry() {
+        let mut mgr = ReliableMessageMgr::new();
+        let (mut ctx, mut ec_handle) = TestContext::setup_and_open_ec();
+
+        let (session_handle, msg) = prepare_secure_message(&mut ctx.rs);
+        // a trick to not clone session in the with_mut
+        let mut session = Some(session_handle);
+        assert!(msg.is_ok());
+        let msg = msg.unwrap();
+
+        assert!(ec_handle.with_mut(|ec: &mut ExchangeContext| ec.grab(session.take().unwrap())).is_ok());
+        let mut ec_to_close = ec_handle.clone();
+
+        let mut entry = RetransTableEntry::new(ec_handle);
+        entry.retained_buf = msg;
+
+        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+        let mut entry_handle_clone = entry_handle.clone();
+
+        assert!(entry_handle_clone.with_mut(|_: &mut RetransTableEntry| mgr.send_from_retrans_table(&mut entry_handle)).is_ok_and(|r| r.is_err()));
+        let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
+    }
+
+    #[test]
+    fn send_from_retrans_table_cannot_get_ec() {
+        let mut mgr = ReliableMessageMgr::new();
+        let (mut ctx, mut ec_handle) = TestContext::setup_and_open_ec();
+
+        let (session_handle, msg) = prepare_secure_message(&mut ctx.rs);
+        // a trick to not clone session in the with_mut
+        let mut session = Some(session_handle);
+        assert!(msg.is_ok());
+        let msg = msg.unwrap();
+
+        assert!(ec_handle.with_mut(|ec: &mut ExchangeContext| ec.grab(session.take().unwrap())).is_ok());
+        let mut ec_copy = ec_handle.clone();
+        let mut ec_to_close = ec_handle.clone();
+
+        let mut entry = RetransTableEntry::new(ec_handle);
+        entry.retained_buf = msg;
+
+        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+
+        assert!(ec_copy.with_mut(|_: &mut ExchangeContext| mgr.send_from_retrans_table(&mut entry_handle)).is_ok_and(|r| r.is_err()));
+        let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
+    }
+
+    #[test]
+    fn send_from_retrans_table_no_session() {
+        let mut mgr = ReliableMessageMgr::new();
+        let (mut ctx, mut ec_handle) = TestContext::setup_and_open_ec();
+
+        let (session_handle, msg) = prepare_secure_message(&mut ctx.rs);
+        // a trick to not clone session in the with_mut
+        let mut session = Some(session_handle);
+        assert!(msg.is_ok());
+        let msg = msg.unwrap();
+
+        let mut empty_session = Some(ExchangeSessionHolder::new());
+        assert!(ec_handle.with_mut(|ec: &mut ExchangeContext| ec.set_session(empty_session.take().unwrap())).is_ok());
+        let mut ec_to_close = ec_handle.clone();
+
+        let mut entry = RetransTableEntry::new(ec_handle);
+        entry.retained_buf = msg;
+
+        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+
+        assert!(!mgr.send_from_retrans_table(&mut entry_handle).is_ok());
+        let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
+    }
+
+    #[test]
+    fn send_from_retrans_table_no_ec_mgr() {
+        let mut mgr = ReliableMessageMgr::new();
+        let (mut ctx, _) = TestContext::setup_and_close_ec();
+
+        let (session_handle, msg) = prepare_secure_message(&mut ctx.rs);
+        assert!(msg.is_ok());
+        let msg = msg.unwrap();
+
+        // create a Exchange Context without mgr
+        let id = 1u16;
+        let ec_handle = try_new_handle_with(addr_of_mut!(ctx.ec_alloactor), None, 
+            id, session_handle, false, None, false);
+        assert!(ec_handle.is_ok());
+        let mut ec_handle = ec_handle.unwrap();
+        let mut ec_copy = ec_handle.clone();
+
+        let mut entry = RetransTableEntry::new(ec_handle);
+        entry.retained_buf = msg;
+
+        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+
+        assert!(!mgr.send_from_retrans_table(&mut entry_handle).is_ok());
+        let _ = ec_copy.with_mut(|ec: &mut ExchangeContext| ec.close());
+    }
+
+    #[test]
+    fn send_from_retrans_table_no_session_mgr() {
+        let mut mgr = ReliableMessageMgr::new();
+        let (mut ctx, mut ec_handle) = TestContext::setup_and_open_ec();
+
+        let (session_handle, msg) = prepare_secure_message(&mut ctx.rs);
+        // a trick to not clone session in the with_mut
+        let mut session = Some(session_handle);
+        assert!(msg.is_ok());
+        let msg = msg.unwrap();
+
+        assert!(ec_handle.with_mut(|ec: &mut ExchangeContext| ec.grab(session.take().unwrap())).is_ok());
+        let mut ec_to_close = ec_handle.clone();
+
+        let mut entry = RetransTableEntry::new(ec_handle);
+        entry.retained_buf = msg;
+
+        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+
+        let _ = ctx.ec_mgr.init(None);
+
+        let _ = entry_handle.with(|entry: &RetransTableEntry| {
+            let _ = entry.ec.with(|ec: &ExchangeContext| {
+                let ec_mgr = ec.get_exchange_mgr().expect("must get ec mgr");
+                unsafe {
+                    assert!(core::ptr::eq(ec_mgr.as_ptr(), addr_of!(ctx.ec_mgr)));
+                    let s_mgr = ec_mgr.as_ref().get_session_manager();
+                    println!("s mgr {}", s_mgr.is_some());
+                }
+            });
+        });
+
+        assert!(!mgr.send_from_retrans_table(&mut entry_handle).is_ok());
+        let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
     }
 } // end of tests

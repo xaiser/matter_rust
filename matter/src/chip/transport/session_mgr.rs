@@ -2114,6 +2114,7 @@ pub mod tests {
             TEST_GROUP_ID, TEST_KEYSET_ID, TEST_FABRIC_INDEX, TEST_SESSION_ID, TEST_NODE_ID, TEST_PEER_NODE_ID,
             OCS, OK, TestSKS, TestSessionMessageDelegate, SessionMgrOp, TestTransportMgr, TestMessageCounterMgr,
             TestDependencies, TestSessionManager, TestFabricTable, TestGroupDataProvider, Resource, setup,
+            prepare_secure_message,
         };
     }
 
@@ -2342,10 +2343,11 @@ pub mod tests {
         (session_handle.clone(), rs.sm.prepare_message(&session_handle, &payload_header, msg))
     }
 
-    fn prepare_secure_message<'a>(rs: &mut Resource<'a>) -> (SessionHandle, Result<EncryptedPacketBufferHandle, ChipError>) {
+    pub fn prepare_secure_message<'a>(rs: &mut Resource<'a>) -> (SessionHandle, Result<EncryptedPacketBufferHandle, ChipError>) {
         let config = ReliableMessageProtocolConfig::new();
         // must new with test to ensure the session is in a test-able state
-        let ss_result = rs.secure_session_table.create_new_secure_session_for_test(
+        //let ss_result = rs.secure_session_table.create_new_secure_session_for_test(
+        let ss_result = rs.sm.m_secure_sessions.create_new_secure_session_for_test(
             secure_session::Type::Kcase, 
             TEST_SESSION_ID,
             TEST_NODE_ID,

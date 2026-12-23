@@ -84,8 +84,8 @@ pub mod exchange_manager {
          *  instance.
          *
          */
-        pub fn init(&mut self, session_mgr: NonNull<dyn SessionManagerTrait + 'a>) -> ChipErrorResult {
-            self.m_session_mgr = Some(session_mgr);
+        pub fn init(&mut self, session_mgr: Option<NonNull<dyn SessionManagerTrait + 'a>>) -> ChipErrorResult {
+            self.m_session_mgr = session_mgr;
 
             //TODO: not implement all yet
 
