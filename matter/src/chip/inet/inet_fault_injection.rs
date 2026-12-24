@@ -1,4 +1,4 @@
-use crate::chip::chip_lib::support::fault_injection::fault_injection::{Manager, Record};
+use crate::chip::chip_lib::support::fault_injection::fault_injection::{Manager, Record, Identifier};
 
 static mut S_FAULT_RECORD_ARRAY: [Record; InetFaultInjectionID::KFaultNumItems as usize] =
     [Record::const_default(); InetFaultInjectionID::KFaultNumItems as usize];
@@ -12,6 +12,17 @@ pub enum InetFaultInjectionID {
     KFaultListen,
     KFaultSend,
     KFaultNumItems,
+}
+
+impl From<InetFaultInjectionID> for Identifier {
+    fn from(val: InetFaultInjectionID) -> Identifier {
+        match val {
+            InetFaultInjectionID::KFaultBind => 0,
+            InetFaultInjectionID::KFaultListen => 1,
+            InetFaultInjectionID::KFaultSend => 2,
+            InetFaultInjectionID::KFaultNumItems => 3,
+        }
+    }
 }
 
 pub fn get_manager() -> &'static mut Manager {
