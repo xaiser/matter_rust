@@ -189,6 +189,10 @@ impl EncryptedPacketBufferHandle {
         //return self.m_packet_buffer_handle.retain().unwrap();
         self.m_packet_buffer_handle.retain()
     }
+
+    pub fn is_null(&self) -> bool {
+        self.m_packet_buffer_handle.is_null()
+    }
 }
 
 pub trait Dependencies<'d> {

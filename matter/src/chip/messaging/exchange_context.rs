@@ -530,12 +530,12 @@ pub mod exchange_context {
     }
 
     impl SessionAccess for ExchangeSessionHolder {
-        fn with<ST: Variant, R>(&self, mut f: impl FnMut(&ST) -> R) -> Result<R, AccessError>
+        fn with<ST: Variant, R>(&self, f: impl FnMut(&ST) -> R) -> Result<R, AccessError>
         {
             self.session_holder.with(f)
         }
 
-        fn with_mut<ST: Variant, R>(&mut self, mut f: impl FnMut(&mut ST) -> R) -> Result<R, AccessError>
+        fn with_mut<ST: Variant, R>(&mut self, f: impl FnMut(&mut ST) -> R) -> Result<R, AccessError>
         {
             self.session_holder.with_mut(f)
         }

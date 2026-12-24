@@ -340,6 +340,10 @@ pub trait ReliableMessageContext {
     fn waiting_for_response_or_ack(&self) -> bool {
         self.base().waiting_for_response_or_ack()
     }
+
+    fn next_ack_time(&self) -> Timestamp {
+        self.base().m_next_ack_time
+    }
 }
 
 pub struct BaseReliableMessageContext {

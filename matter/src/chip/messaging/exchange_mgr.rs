@@ -5,7 +5,7 @@ pub mod exchange_manager {
                 reliable_message_mgr::{
                     SharedReliableMessageMgr, ReliableMessageMgr,
                 },
-                exchange_context::ExchangeContext,
+                //exchange_context::ExchangeContext,
             },
             transport::session_mgr::{
                 //SessionManagerGetter,
@@ -13,7 +13,7 @@ pub mod exchange_manager {
             },
         },
         ChipErrorResult,
-        chip_core_error, chip_sdk_error,
+        //chip_core_error, chip_sdk_error,
         chip_ok,
     };
 

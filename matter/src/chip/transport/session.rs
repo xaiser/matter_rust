@@ -502,7 +502,7 @@ mod session_holder {
     }
 
     impl SessionAccess for SessionHolder {
-        fn with<ST: Variant, R>(&self, mut f: impl FnMut(&ST) -> R) -> Result<R, AccessError>
+        fn with<ST: Variant, R>(&self, f: impl FnMut(&ST) -> R) -> Result<R, AccessError>
         {
             if let Ok(session_handle_opt) = self.m_session.try_borrow() &&
                 let Some(session_handle) = session_handle_opt.as_ref()
@@ -513,7 +513,7 @@ mod session_holder {
             }
         }
 
-        fn with_mut<ST: Variant, R>(&mut self, mut f: impl FnMut(&mut ST) -> R) -> Result<R, AccessError>
+        fn with_mut<ST: Variant, R>(&mut self, f: impl FnMut(&mut ST) -> R) -> Result<R, AccessError>
         {
             if let Ok(mut session_handle_opt) = self.m_session.try_borrow_mut() &&
                 let Some(session_handle) = session_handle_opt.as_mut()

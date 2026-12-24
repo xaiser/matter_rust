@@ -4,6 +4,7 @@ use crate::{
             core::{
                 chip_config::CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS,
                 node_id::KUNDEFINED_NODE_ID,
+                data_model_types::KUNDEFINED_FABRIC_INDEX,
             },
             support::{
                 iterators::Loop,
@@ -21,6 +22,7 @@ use crate::{
             },
             reliable_message_protocol_config::{
                 CHIP_CONFIG_MRP_RETRY_INTERVAL_SECOND_BOOST, ReliableMessageProtocolConfig,
+                CHIP_CONFIG_RMP_DEFAULT_MAX_RETRANS,
             },
         },
         transport::{
@@ -35,7 +37,7 @@ use crate::{
         },
         system::{
             system_clock::{
-                self, Timestamp, Timeout,
+                self, Timestamp, Timeout, get_monotonic_timestamp,
             },
             system_layer::{Layer, TimerCallbackContext},
             LayerImpl,
@@ -59,6 +61,9 @@ use crate::{
 
 #[cfg(feature="rmp_tickless_debug")]
 use crate::chip_log_detail;
+
+#[cfg(feature="rmp_tickless_debug")]
+use core::ptr::addr_of;
 
 use core::time::Duration;
 use core::ptr::NonNull;
@@ -433,7 +438,7 @@ mod retrans_table {
 
             let handle = table.create(RetransTableEntry::new(ec_handle.clone()));
             assert!(handle.is_some());
-            let handle = handle.unwrap();
+            let _handle = handle.unwrap();
             assert_eq!(1, table.allocated());
 
             assert!(ec_handle.with(|ec: &ExchangeContext| {
@@ -611,6 +616,72 @@ impl ReliableMessageMgr {
 
     pub fn init(&mut self, system: Option<NonNull<LayerImpl>>) {
         self.m_system_layer = system;
+    }
+
+    pub fn execution_actions(&mut self) {
+        let now = get_monotonic_timestamp();
+
+        #[cfg(feature="rmp_tickless_debug")]
+        {
+            chip_log_detail!(ExchangeManager, "ReliableMessageMgr::ExecuteActions at {:#X}ms", now.as_millis());
+        }
+
+        self.m_context_pool.for_each_active_object(|ec: &mut ExchangeContext| {
+            if ec.is_ack_pending() {
+                if ec.next_ack_time() <= now {
+                    #[cfg(feature="rmp_tickless_debug")]
+                    {
+                        chip_log_detail!(ExchangeManager, "ReliableMessageMgr::ExecuteActions sending ACK {:p}", ec as *const ExchangeContext);
+                    }
+                    let _ = ec.send_standalone_ack_message().inspect_err(|e| chip_log_error!(ExchangeManager, 
+                            "ReliableMessageMgr::ExecuteActions send ACK error {}", e));
+                }
+            }
+        });
+
+        // Retransmit / cancel anything in the retrans table whose retrans timeout has expired
+        self.m_retrans_table.for_each_active_entry(|entry: &mut RetransTableEntry| {
+            if entry.next_retrans_time > now {
+                return Loop::Continue;
+            }
+
+            verify_or_die!(!entry.retained_buf.is_null());
+
+            // Don't check whether the session in the exchange is valid, because when the session is released, the retrans entry is
+            // cleared inside ExchangeContext::OnSessionReleased, so the session must be valid if the entry exists.
+            // TODO: not sure about this
+            let Ok(session) = entry.ec.with(|ec: &ExchangeContext| ec.get_session_handle()) else {
+                verify_or_die!(false);
+                return Loop::Continue;
+            };
+            let send_count = entry.send_count;
+            let message_counter = entry.retained_buf.get_message_counter();
+            #[cfg(any(feature="chip_error_logging", feature="chip_progress_logging"))]
+            let (fabric_index, destination) = {
+                let mut destination = KUNDEFINED_NODE_ID;
+                let _ = session.with(|s: &SecureSession| destination = s.get_peer_node_id());
+                let fabric_index = session.with(|s: &Session| s.get_fabric_index()).unwrap_or(KUNDEFINED_FABRIC_INDEX);
+
+                (fabric_index, destination)
+            };
+
+            if usize::from(send_count) == CHIP_CONFIG_RMP_DEFAULT_MAX_RETRANS {
+                // Make sure our exchange stays alive until we are done working with it.
+                let _ec_copy = entry.ec.clone();
+                let (session_logging_id, session_type) = session.with(|s: &Session| (s.session_id_for_logging(), s.get_session_type())).unwrap_or((0u16, session::SessionType::KUndefined));
+                let _ = entry.ec.with(|ec: &ExchangeContext| { chip_log_error!(ExchangeManager,
+                        "<<{} [E:{} S:{} M:{}] ({}) Msg Retransmission to {}:{} failure (max retries:{})",
+                        send_count + 1, chip_log_value_exchange(ec), session_logging_id, message_counter, session_type, fabric_index,
+                        destination, CHIP_CONFIG_RMP_DEFAULT_MAX_RETRANS);
+                });
+
+                #[cfg(feature="chip_config_mrp_analytics_enabled")]
+                self.notify_message_send_analytics(entry, 
+            }
+
+
+            return Loop::Continue;
+        });
     }
 
     pub fn shutdown(&mut self) {
@@ -968,7 +1039,7 @@ impl ReliableMessageMgr {
 
                 Err(e)
             }
-            Err(e) => {
+            Err(_e) => {
                 Err(chip_error_internal!())
             }
         }
@@ -1289,7 +1360,7 @@ mod tests {
 
         let (session_handle, msg) = prepare_secure_message(&mut ctx.rs);
         // a trick to not clone session in the with_mut
-        let mut session = Some(session_handle);
+        let _session = Some(session_handle);
         assert!(msg.is_ok());
         let msg = msg.unwrap();
 
@@ -1321,7 +1392,7 @@ mod tests {
         let ec_handle = try_new_handle_with(addr_of_mut!(ctx.ec_alloactor), None, 
             id, session_handle, false, None, false);
         assert!(ec_handle.is_ok());
-        let mut ec_handle = ec_handle.unwrap();
+        let ec_handle = ec_handle.unwrap();
         let mut ec_copy = ec_handle.clone();
 
         let mut entry = RetransTableEntry::new(ec_handle);
