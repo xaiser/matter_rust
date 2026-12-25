@@ -127,6 +127,9 @@ mod retrans_table {
                 reliable_message_protocol_config::CHIP_CONFIG_RMP_RETRANS_TABLE_SIZE,
                 exchange_context::ExchangeContext,
             },
+            transport::{
+                session_update_delegate::SessionUpdateDelegate,
+            },
         }
     };
     use core::cell::RefCell;
@@ -211,6 +214,9 @@ mod retrans_table {
             }
 
             None
+        }
+
+        pub fn execute_action(&mut self, update_delegate: Option<SessionUpdateDelegate>) {
         }
 
         pub fn release(&mut self, entry: &EntryHandle) {
@@ -650,7 +656,7 @@ impl ReliableMessageMgr {
             // Don't check whether the session in the exchange is valid, because when the session is released, the retrans entry is
             // cleared inside ExchangeContext::OnSessionReleased, so the session must be valid if the entry exists.
             // TODO: not sure about this
-            let Ok(session) = entry.ec.with(|ec: &ExchangeContext| ec.get_session_handle()) else {
+            let Ok(mut session) = entry.ec.with(|ec: &ExchangeContext| ec.get_session_handle()) else {
                 verify_or_die!(false);
                 return Loop::Continue;
             };
@@ -675,8 +681,23 @@ impl ReliableMessageMgr {
                         destination, CHIP_CONFIG_RMP_DEFAULT_MAX_RETRANS);
                 });
 
-                #[cfg(feature="chip_config_mrp_analytics_enabled")]
-                self.notify_message_send_analytics(entry, 
+                //self.notify_message_send_analytics_with_entry(entry, &session, EventType::Kfailed);
+
+                // If the exchange is expecting a response, it will handle sending
+                // this notification once it detects that it has not gotten a
+                // response.  Otherwise, we need to do it.
+                if !entry.ec.with(|ec: &ExchangeContext| ec.is_response_expected()).is_ok_and(|b| b) {
+                    let _ = session.with_mut(|ss: &mut SecureSession| {
+                        if ss.is_case_session() {
+                            ss.mark_as_defunct();
+                        }
+                    });
+                    let _ = session.notify_session_hang();
+                }
+
+                // Do not StartTimer, we will schedule the timer at the end of the timer handler.
+                //self.m_retrans_table.release(entry);
+                return Loop::Continue;
             }
 
 
@@ -822,7 +843,24 @@ impl ReliableMessageMgr {
         }
     }
 
-    fn notify_message_send_analytics(&self, entry: &EntryHandle, session_handle: &SessionHandle, event_type: EventType) {
+    fn notify_message_send_analytics_with_entry_handle(&self, entry: &EntryHandle, session_handle: &SessionHandle, event_type: EventType) {
+        #[cfg(feature="chip_config_mrp_analytics_enabled")]
+        {
+            let Ok((message_counter, send_count)) = entry.with(|entry: &RetransTableEntry| 
+                (entry.retained_buf.get_message_counter(), entry.send_count)) else { return; };
+
+            self.notify_message_send_analytics(message_counter, send_count, session_handle, event_type)
+        }
+    }
+
+    fn notify_message_send_analytics_with_entry(&self, entry: &RetransTableEntry, session_handle: &SessionHandle, event_type: EventType) {
+        #[cfg(feature="chip_config_mrp_analytics_enabled")]
+        {
+            self.notify_message_send_analytics(entry.retained_buf.get_message_counter(), entry.send_count, session_handle, event_type)
+        }
+    }
+
+    fn notify_message_send_analytics(&self, message_counter: u32, send_count: u8, session_handle: &SessionHandle, event_type: EventType) {
         #[cfg(feature="chip_config_mrp_analytics_enabled")]
         {
             let Ok((is_case, fabric_index, destination)) = session_handle.with(|ss: &SecureSession| {
@@ -836,8 +874,10 @@ impl ReliableMessageMgr {
 
             let Some(analytics_delegate) = self.m_analytics_delegate.as_ref() else { return; };
 
+            /*
             let Ok((message_counter, send_count)) = entry.with(|entry: &RetransTableEntry| 
                 (entry.retained_buf.get_message_counter(), entry.send_count)) else { return; };
+            */
 
             let mut event = TransmitEvent {
                 node_id: destination,
@@ -1003,7 +1043,7 @@ impl ReliableMessageMgr {
         }) {
             Ok(Ok(())) => {
                 let _ = Self::calculate_next_retrans_time(entry);
-                self.notify_message_send_analytics(entry, &session_handle, EventType::Kretransmission);
+                self.notify_message_send_analytics_with_entry_handle(entry, &session_handle, EventType::Kretransmission);
                 #[cfg(feature="chip_config_resolve_peer_on_first_transmit_failure")]
                 {
                     // After the first failure notify session manager to refresh device data

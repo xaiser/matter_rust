@@ -18,12 +18,14 @@ pub trait SessionUpdateDelegateTrait {
 }
 
 // TODO: remove this once we have the implementation
+#[derive(Clone)]
 pub struct Stub;
 
 impl SessionUpdateDelegateTrait for Stub {
     fn update_peer_address(&mut self, _peer_id: ScopedNodeId) {}
 }
 
+#[derive(Clone)]
 pub enum SessionUpdateDelegate {
     Stub(Stub),
 }
