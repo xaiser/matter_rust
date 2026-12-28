@@ -192,7 +192,7 @@ mod retrans_table {
     }
 
     pub struct Table {
-        m_entries: [Option<EntryHandle>; ALLOACTOR_CAP],
+        pub m_entries: [Option<EntryHandle>; ALLOACTOR_CAP],
         m_pool: Alloactor,
     }
 
@@ -214,9 +214,6 @@ mod retrans_table {
             }
 
             None
-        }
-
-        pub fn execute_action(&mut self, update_delegate: Option<SessionUpdateDelegate>) {
         }
 
         pub fn release(&mut self, entry: &EntryHandle) {
@@ -482,8 +479,8 @@ mod retrans_table {
 
 use retrans_table::{Table as RetransTable, EntryHandle, EntryAccess};
 
-pub(super) struct ExchangeContexetPool {
-    pub(super) inner: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
+struct ExchangeContexetPool {
+    inner: [Option<WeakExchangeContextHandle>; CHIP_CONFIG_MAX_EXCHANGE_CONTEXTS],
 }
 
 impl ExchangeContexetPool {
@@ -624,7 +621,7 @@ impl ReliableMessageMgr {
         self.m_system_layer = system;
     }
 
-    pub fn execution_actions(&mut self) {
+    pub fn execute_actions(&mut self) {
         let now = get_monotonic_timestamp();
 
         #[cfg(feature="rmp_tickless_debug")]
@@ -645,8 +642,19 @@ impl ReliableMessageMgr {
             }
         });
 
+        enum EntryAction {
+            Noop,
+            Release,
+            Send,
+        }
+
         // Retransmit / cancel anything in the retrans table whose retrans timeout has expired
-        self.m_retrans_table.for_each_active_entry(|entry: &mut RetransTableEntry| {
+        //self.m_retrans_table.for_each_active_entry(|entry: &mut RetransTableEntry| {
+        for active_entry in self.m_retrans_table.iter_mut() {
+            if active_entry.is_none() {
+                continue;
+            }
+
             if entry.next_retrans_time > now {
                 return Loop::Continue;
             }
@@ -820,8 +828,6 @@ impl ReliableMessageMgr {
     pub fn shared(&self) -> SharedReliableMessageMgr {
         NonNull::from_ref(self)
     }
-
-    fn execute_actions(&mut self) { }
 
     fn tickless_debug_dump_retrans_table(&self, log: &str) {
         #[cfg(feature="rmp_tickless_debug")]
