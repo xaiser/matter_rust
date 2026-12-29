@@ -358,6 +358,11 @@ pub mod shared {
         pub fn weak(&self) -> WeakExchangeContextHandle {
             WeakExchangeContextHandle::new_with(SharedExchangeContext::downgrade(&self.ec))
         }
+
+        #[cfg(test)]
+        pub fn inner(&self) -> &SharedExchangeContext {
+            &self.ec
+        }
     }
 
     impl Clone for ExchangeContextHandle {

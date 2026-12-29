@@ -62,12 +62,14 @@ pub trait ReliableMessageAnalyticsDelegateTrait {
 }
 
 // TODO: remove this once we have the implementation
+#[derive(Clone)]
 pub struct Stub;
 
 impl ReliableMessageAnalyticsDelegateTrait for Stub {
     fn on_transmit_event(&self, _event: &TransmitEvent) {}
 }
 
+#[derive(Clone)]
 pub enum ReliableMessageAnalyticsDelegate {
     Stub(Stub),
 }
