@@ -726,11 +726,9 @@ impl ReliableMessageMgr {
         }
 
         // Retransmit / cancel anything in the retrans table whose retrans timeout has expired
-        //self.m_retrans_table.for_each_active_entry(|entry: &mut RetransTableEntry| {
         let analytics_delegate = self.m_analytics_delegate.clone();
         for i in 0..self.m_retrans_table.len() {
             let op = {
-                //let Some(active_entry) = self.m_retrans_table.m_entries[i].as_mut() else {
                 let Some(active_entry) = self.m_retrans_table.get_mut(i) else {
                     continue;
                 };
