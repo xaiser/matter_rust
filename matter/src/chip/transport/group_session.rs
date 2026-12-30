@@ -10,8 +10,6 @@ use crate::{
         GroupId, NodeId, FabricIndex,
     },
     ChipError,
-    chip_sdk_error,
-    chip_core_error,
     chip_error_internal,
 };
 

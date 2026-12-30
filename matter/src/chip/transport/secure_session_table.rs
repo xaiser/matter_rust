@@ -26,12 +26,9 @@ use crate::{
     chip_static_assert,
 };
 
-use crate::chip_internal_log;
-use crate::chip_internal_log_impl;
 use crate::chip_log_error;
 use crate::chip_log_progress;
 use crate::chip_log_detail;
-use core::str::FromStr;
 
 use core::ptr;
 //use core::cell::Cell;

@@ -31,23 +31,12 @@ use crate::{
     ChipErrorResult,
     //ChipError,
     chip_ok,
-    chip_sdk_error,
-    chip_core_error,
-    //chip_error_no_memory,
-    //chip_error_incorrect_state,
     chip_error_invalid_argument,
-    //chip_error_duplicate_message_received,
-    //chip_error_internal,
     verify_or_die,
-    //verify_or_return_error,
-    //verify_or_return_value,
 };
 
-use crate::chip_internal_log;
-use crate::chip_internal_log_impl;
 use crate::chip_log_progress;
 use crate::chip_log_detail;
-use core::str::FromStr;
 
 use core::cell::OnceCell;
 use core::ptr::{self, NonNull};

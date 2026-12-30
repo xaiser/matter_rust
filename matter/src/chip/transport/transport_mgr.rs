@@ -4,11 +4,8 @@ use super::transport_mgr_base::TransportMgrBase;
 use crate::chip::system::system_packet_buffer::{PacketBuffer, PacketBufferHandle};
 use crate::chip::transport::PeerAddress;
 
-use crate::chip_internal_log;
-use crate::chip_internal_log_impl;
 use crate::chip_log_detail;
 use crate::chip_log_error;
-use core::str::FromStr;
 
 use crate::chip_ok;
 use crate::ChipErrorResult;

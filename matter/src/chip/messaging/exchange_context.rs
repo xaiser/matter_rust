@@ -37,12 +37,9 @@ use crate::{
     },
     ChipErrorResult,
 
-    chip_internal_log,
-    chip_internal_log_impl,
     chip_log_error,
 };
 
-use core::str::FromStr;
 use core::ptr::NonNull;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -461,22 +458,18 @@ pub mod exchange_context {
         chip_error_internal,
         chip_error_incorrect_state,
         chip_error_missing_secure_session,
-        chip_core_error, chip_sdk_error,
         verify_or_die,
         verify_or_return_value,
         verify_or_return_error,
         system_stats_increment,
         system_stats_decrement,
 
-        chip_internal_log,
-        chip_internal_log_impl,
         chip_log_error,
     };
 
     #[cfg(feature="chip_exchange_context_detail_logging")]
     use crate::chip_log_detail;
 
-    use core::str::FromStr;
     use core::ptr::NonNull;
     //use core::cell::{Ref, RefMut};
 

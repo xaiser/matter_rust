@@ -8,8 +8,6 @@
  */
 use crate::{
     ChipError,
-    chip_sdk_error,
-    chip_core_error,
     chip_error_message_counter_exhausted,
 };
 

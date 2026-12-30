@@ -7,8 +7,6 @@ use crate::{
     ChipErrorResult,
     //ChipError,
     chip_ok,
-    chip_sdk_error,
-    chip_core_error,
     chip_error_incorrect_state,
     chip_error_invalid_argument,
     chip_error_duplicate_message_received,

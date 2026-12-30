@@ -32,16 +32,10 @@ use crate::chip::{
 use crate::{
     ChipError,
     chip_ok,
-    chip_sdk_error,
-    chip_core_error,
     chip_error_no_memory,
     chip_error_incorrect_state,
-    //chip_error_invalid_argument,
-    //chip_error_duplicate_message_received,
     chip_error_internal,
     verify_or_die,
-    //verify_or_return_error,
-    //verify_or_return_value,
 };
 
 use core::{

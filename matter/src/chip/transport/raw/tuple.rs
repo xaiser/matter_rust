@@ -2,9 +2,7 @@ use super::base::{Base, Init, MessageTransportContext, RawTransportDelegate};
 use super::peer_address::PeerAddress;
 use crate::chip::system::system_packet_buffer::PacketBufferHandle;
 
-use crate::chip_core_error;
 use crate::chip_error_no_message_handler;
-use crate::chip_sdk_error;
 use crate::ChipError;
 
 pub struct Tuple<T> {

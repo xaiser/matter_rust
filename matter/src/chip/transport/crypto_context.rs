@@ -15,7 +15,7 @@ use crate::{
         NodeId,
     },
     verify_or_return_error, verify_or_return_value,
-    ChipError, ChipErrorResult, chip_ok, chip_core_error, chip_sdk_error,
+    ChipError, ChipErrorResult, chip_ok, 
     chip_error_incorrect_state, chip_error_internal, chip_error_no_memory, chip_error_invalid_argument, chip_error_invalid_use_of_session_key,
 };
 

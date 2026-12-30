@@ -64,8 +64,6 @@ use crate::{
     ChipError,
     ChipErrorResult,
     chip_ok,
-    chip_sdk_error,
-    chip_core_error,
     chip_error_invalid_fabric_index,
     chip_error_incorrect_state,
     chip_error_invalid_argument,
@@ -86,12 +84,9 @@ use crate::{
 
 use core::ptr::{self, NonNull};
 
-use crate::chip_internal_log;
-use crate::chip_internal_log_impl;
 use crate::chip_log_error;
 use crate::chip_log_progress;
 use crate::chip_log_detail;
-use core::str::FromStr;
 
 fn group_peer_table() -> NonNull<GroupPeerTable> {
     static mut G_GROUP_PEER_TABLE: GroupPeerTable = GroupPeerTable::new();

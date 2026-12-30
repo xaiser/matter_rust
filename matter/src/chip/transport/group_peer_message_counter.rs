@@ -20,16 +20,12 @@ use crate::chip::{
 };
 
 use crate::{
-    chip_core_error,
     chip_ok,
-    chip_sdk_error,
     chip_error_invalid_argument,
     chip_error_internal,
     chip_error_persisted_storage_value_not_found,
     chip_error_too_many_peer_nodes,
     chip_error_not_found,
-    //verify_or_return_error,
-    //verify_or_return_value,
     ChipError,
     ChipErrorResult,
 };

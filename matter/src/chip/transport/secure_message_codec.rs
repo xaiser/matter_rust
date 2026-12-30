@@ -13,7 +13,7 @@ use crate::{
         system::system_packet_buffer::PacketBufferHandle,
     },
     verify_or_return_error, verify_or_return_value,
-    ChipErrorResult, chip_ok, chip_core_error, chip_sdk_error,
+    ChipErrorResult, chip_ok,
     chip_error_invalid_argument, chip_error_invalid_message_length, chip_error_internal,
 };
 

@@ -46,7 +46,6 @@ use crate::{
     },
     verify_or_die,
     ChipErrorResult,
-    chip_core_error, chip_sdk_error,
     chip_error_no_memory,
     chip_error_incorrect_state,
     chip_error_internal,
@@ -54,8 +53,6 @@ use crate::{
 
     chip_static_assert,
 
-    chip_internal_log,
-    chip_internal_log_impl,
     chip_log_error,
     chip_log_progress,
 
@@ -70,7 +67,6 @@ use core::ptr::addr_of;
 
 use core::time::Duration;
 use core::ptr::NonNull;
-use core::str::FromStr;
 
 // TODO: make this config-able
 static ADDITIONAL_MRP_BACKOFF_TIME: Duration = CHIP_CONFIG_MRP_RETRY_INTERVAL_SECOND_BOOST;
@@ -731,7 +727,6 @@ impl ReliableMessageMgr {
 
         // Retransmit / cancel anything in the retrans table whose retrans timeout has expired
         //self.m_retrans_table.for_each_active_entry(|entry: &mut RetransTableEntry| {
-        //for active_entry in self.m_retrans_table.m_entries.iter_mut() {
         let analytics_delegate = self.m_analytics_delegate.clone();
         for i in 0..self.m_retrans_table.len() {
             let op = {
@@ -740,7 +735,6 @@ impl ReliableMessageMgr {
                     continue;
                 };
 
-                //match active_entry.unwrap().with_mut(|entry: &mut RetransTableEntry |{
                 active_entry.with_mut(|entry: &mut RetransTableEntry |{
                     if entry.next_retrans_time > now {
                         return EntryAction::Noop;
@@ -815,10 +809,13 @@ impl ReliableMessageMgr {
                         EntryAction::Noop => {}
                     }
                 },
+
                 _ => {
-                }
+                },
             }
         }
+
+        self.tickless_debug_dump_retrans_table("ReliableMessageMgr::ExecuteActions Dumping mRetransTable entries after processing");
     }
 
     pub fn shutdown(&mut self) {

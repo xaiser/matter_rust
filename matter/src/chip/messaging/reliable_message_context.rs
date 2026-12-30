@@ -25,17 +25,11 @@ use crate::{
     },
     ChipErrorResult, chip_ok,
     chip_error_no_memory,
-    //chip_error_internal,
-    chip_core_error,
-    chip_sdk_error,
 
-    chip_internal_log,
-    chip_internal_log_impl,
     chip_log_detail,
     chip_log_error,
 };
 
-use core::str::FromStr;
 use bitflags::bitflags;
 
 bitflags! {

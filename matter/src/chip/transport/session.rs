@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 use crate::{
-    chip_internal_log, chip_log_error, chip_internal_log_impl,
+    chip_log_error,
     chip::{
         access::subject_descriptor::SubjectDescriptor,
         messaging::{
@@ -17,7 +17,6 @@ use crate::{
     },
 };
 
-use core::str::FromStr;
 use core::fmt;
 
 pub trait Variant {

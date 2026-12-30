@@ -1,7 +1,5 @@
 use crate::{
     ChipError,
-    chip_core_error,
-    chip_sdk_error,
     chip_error_not_implemented,
     chip_error_outbound_message_too_big,
     chip_error_message_too_long,
