@@ -5,11 +5,9 @@ use super::tlv_types::{self, TLVTypeMask, TlvElementType, TlvType};
 use crate::ChipError;
 use crate::ChipErrorResult;
 
-use crate::chip_core_error;
 use crate::chip_error_internal;
 use crate::chip_no_error;
 use crate::chip_ok;
-use crate::chip_sdk_error;
 
 use crate::chip_error_buffer_too_small;
 use crate::chip_error_end_of_tlv;
@@ -23,14 +21,10 @@ use crate::chip_error_unexpected_tlv_element;
 use crate::chip_error_unknown_implicit_tlv_tag;
 use crate::chip_error_wrong_tlv_type;
 
-//use crate::verify_or_die;
 use crate::verify_or_return_error;
 use crate::verify_or_return_value;
 
-use crate::chip_internal_log;
-use crate::chip_internal_log_impl;
 use crate::chip_log_detail;
-use core::str::FromStr;
 
 use core::ptr;
 

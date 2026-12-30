@@ -82,7 +82,7 @@ pub mod internal {
     }
 }
 
-use internal::{Type, Value};
+pub use internal::{Type, Value};
 
 /*
  * Define a metric that can be logged. A metric consists of a key and an optional value pair.

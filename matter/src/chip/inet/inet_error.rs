@@ -1,7 +1,7 @@
 #[macro_export]
 macro_rules! chip_inet_error {
     ($e: expr) => {
-        chip_sdk_error!(crate::chip_error::SdkPart::KInet, ($e))
+        crate::chip_sdk_error!(crate::chip_error::SdkPart::KInet, ($e))
     };
 }
 

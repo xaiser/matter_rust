@@ -1,5 +1,3 @@
-use crate::chip_core_error;
-use crate::chip_sdk_error;
 use crate::ChipError;
 use crate::ChipErrorResult;
 use crate::chip_ok;

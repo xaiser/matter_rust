@@ -9,7 +9,6 @@ use super::tlv_types::{TLVFieldSize, TLVTypeMask, TlvElementType, TlvType};
 use crate::chip::chip_lib::support::buffer_writer::little_endian::BufferWriter as LittleEndianBufferWriter;
 use crate::chip::chip_lib::support::buffer_writer::BufferWriter;
 
-use crate::chip_core_error;
 use crate::chip_error_buffer_too_small;
 use crate::chip_error_incorrect_state;
 use crate::chip_error_internal;
@@ -20,7 +19,6 @@ use crate::chip_error_no_memory;
 use crate::chip_error_tlv_container_open;
 use crate::chip_error_wrong_tlv_type;
 use crate::chip_ok;
-use crate::chip_sdk_error;
 use crate::ChipErrorResult;
 
 use crate::verify_or_die;

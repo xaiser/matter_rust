@@ -28,8 +28,6 @@ use crate::{
         },
         GroupId, FabricIndex,
     },
-    chip_core_error,
-    chip_sdk_error,
     ChipError,
     ChipErrorResult,
     verify_or_return_error,
@@ -47,11 +45,9 @@ use crate::{
     chip_ok,
 };
 
-use crate::chip_internal_log;
-use crate::chip_internal_log_impl;
 use crate::chip_log_error;
 use core::{
-    str::{self, FromStr},
+    str,
 };
 
 use core::cell::Cell;
@@ -1981,12 +1977,7 @@ pub mod iter_impl {
         },
     };
 
-    use crate::chip_internal_log;
-    use crate::chip_internal_log_impl;
     use crate::chip_log_error;
-    use core::{
-        str::FromStr,
-    };
 
     //use core::marker::PhantomData;
     //use core::cell::Cell;

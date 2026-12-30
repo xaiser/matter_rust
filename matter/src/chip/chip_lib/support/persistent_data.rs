@@ -11,8 +11,6 @@ use crate::{
     },
     ChipError,
     ChipErrorResult,
-    chip_sdk_error,
-    chip_core_error,
     chip_error_invalid_argument,
     chip_error_not_found,
     chip_error_persisted_storage_value_not_found,

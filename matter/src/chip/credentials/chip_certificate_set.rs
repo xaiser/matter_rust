@@ -21,9 +21,7 @@ mod chip_certificate_set {
         system::system_clock::Seconds32,
     };
 
-    use crate::chip_core_error;
     use crate::chip_ok;
-    use crate::chip_sdk_error;
     use crate::verify_or_return_error;
     use crate::verify_or_return_value;
     use crate::ChipError;
@@ -36,11 +34,7 @@ mod chip_certificate_set {
         chip_error_unsupported_signature_type, chip_error_wrong_cert_type,
     };
 
-    use crate::chip_internal_log;
-    use crate::chip_internal_log_impl;
-    //use crate::chip_log_detail;
     use crate::chip_log_error;
-    use core::str::FromStr;
 
     pub enum EffectiveTime {
         CurrentChipEpochTime(Seconds32),

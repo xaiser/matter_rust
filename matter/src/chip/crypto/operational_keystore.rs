@@ -1,9 +1,7 @@
 use crate::chip::chip_lib::core::data_model_types::FabricIndex;
 use crate::chip::crypto;
 
-use crate::chip_core_error;
 use crate::chip_error_not_implemented;
-use crate::chip_sdk_error;
 use crate::ChipError;
 use crate::ChipErrorResult;
 

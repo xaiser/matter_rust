@@ -10,15 +10,13 @@ use crate::chip::system::system_packet_buffer::{PacketBuffer, PacketBufferHandle
 use crate::chip::VendorId;
 use crate::chip::{GroupId, NodeId};
 
-use crate::chip_core_error;
 use crate::chip_error_internal;
 use crate::chip_error_invalid_argument;
 use crate::chip_error_no_memory;
 use crate::chip_error_version_mismatch;
 use crate::chip_error_wrong_encryption_type_from_peer;
-use crate::chip_ok;
-use crate::chip_sdk_error;
 use crate::ChipErrorResult;
+use crate::chip_ok;
 
 use crate::chip_static_assert;
 use crate::verify_or_return_error;

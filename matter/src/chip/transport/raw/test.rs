@@ -10,18 +10,13 @@ use crate::chip::inet::test_end_point::{TestEndPoint, TestEndPointManager};
 use crate::chip::system::system_packet_buffer::PacketBufferHandle;
 use crate::ChipError;
 
-use crate::chip_core_error;
 use crate::chip_error_incorrect_state;
 use crate::chip_error_invalid_argument;
 use crate::chip_no_error;
-use crate::chip_sdk_error;
 
-use crate::chip_internal_log;
-use crate::chip_internal_log_impl;
 use crate::chip_log_detail;
 use crate::chip_log_error;
 use crate::chip_log_progress;
-use core::str::FromStr;
 
 use crate::success_or_exit;
 use crate::verify_or_return_error;

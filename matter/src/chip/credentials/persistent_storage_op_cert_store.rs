@@ -12,8 +12,6 @@ use crate::chip::credentials::{
 };
 use crate::chip::crypto::K_VENDOR_ID_VERIFICATION_STATEMENT_V1_SIZE;
 
-use crate::chip_core_error;
-use crate::chip_sdk_error;
 use crate::ChipError;
 use crate::ChipErrorResult;
 

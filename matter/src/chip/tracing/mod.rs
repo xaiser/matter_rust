@@ -9,9 +9,11 @@ pub mod metric_event;
 pub mod metric_keys;
 pub mod event;
 pub mod registry;
+pub mod metric_macros;
 
 pub use registry as internal;
 pub use registry::Scoped;
+pub use metric_keys::*;
 
 // re-export trace structs
 pub use crate::chip::chip_lib::address_resolve::tracing_structs::{

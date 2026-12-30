@@ -15,8 +15,6 @@ use crate::chip::crypto::{
     P256KeypairBase, P256PublicKey, P256SerializedKeypair, SensitiveDataBuffer,
 };
 
-use crate::chip_core_error;
-use crate::chip_sdk_error;
 use crate::ChipError;
 use crate::ChipErrorResult;
 

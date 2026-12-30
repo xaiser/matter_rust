@@ -1,8 +1,6 @@
 use crate::{
     ChipError,
-    chip_core_error,
     chip_no_error,
-    chip_sdk_error,
     verify_or_return_error,
     verify_or_return_value,
     chip_error_internal,

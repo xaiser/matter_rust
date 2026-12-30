@@ -1,8 +1,6 @@
 use crate::{
     ChipErrorResult,
     chip_ok,
-    chip_core_error,
-    chip_sdk_error,
     chip_error_buffer_too_small,
     chip_error_invalid_argument,
 };

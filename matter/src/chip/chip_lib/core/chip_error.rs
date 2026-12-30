@@ -101,7 +101,7 @@ macro_rules! chip_no_error {
 #[macro_export]
 macro_rules! chip_core_error {
     ($e:expr) => {
-        chip_sdk_error!(
+        crate::chip_sdk_error!(
             crate::chip::chip_lib::core::chip_error::SdkPart::KCore,
             ($e)
         )
@@ -263,98 +263,98 @@ impl ChipError {
 #[macro_export]
 macro_rules! chip_error_sending_blocked {
     () => {
-        chip_core_error!(0x01)
+        crate::chip_core_error!(0x01)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_incorrect_state {
     () => {
-        chip_core_error!(0x03)
+        crate::chip_core_error!(0x03)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_message_too_long {
     () => {
-        chip_core_error!(0x04)
+        crate::chip_core_error!(0x04)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_too_many_peer_nodes {
     () => {
-        chip_core_error!(0x09)
+        crate::chip_core_error!(0x09)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_no_memory {
     () => {
-        chip_core_error!(0x0b)
+        crate::chip_core_error!(0x0b)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_no_message_handler {
     () => {
-        chip_core_error!(0x0c)
+        crate::chip_core_error!(0x0c)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_key_not_found {
     () => {
-        chip_core_error!(0x10)
+        crate::chip_core_error!(0x10)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_duplicate_key_id {
     () => {
-        chip_core_error!(0x1a)
+        crate::chip_core_error!(0x1a)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_unsupported_signature_type {
     () => {
-        chip_core_error!(0x17)
+        crate::chip_core_error!(0x17)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_message_length {
     () => {
-        chip_core_error!(0x18)
+        crate::chip_core_error!(0x18)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_buffer_too_small {
     () => {
-        chip_core_error!(0x19)
+        crate::chip_core_error!(0x19)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_well_uninitialized {
     () => {
-        chip_core_error!(0x1c)
+        crate::chip_core_error!(0x1c)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_list_length {
     () => {
-        chip_core_error!(0x1f)
+        crate::chip_core_error!(0x1f)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_end_of_tlv {
     () => {
-        chip_core_error!(0x21)
+        crate::chip_core_error!(0x21)
     };
 }
 
@@ -362,280 +362,280 @@ macro_rules! chip_error_end_of_tlv {
 #[macro_export]
 macro_rules! chip_end_of_tlv {
     () => {
-        chip_core_error!(0x21)
+        crate::chip_core_error!(0x21)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_tlv_underrun {
     () => {
-        chip_core_error!(0x22)
+        crate::chip_core_error!(0x22)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_tlv_element {
     () => {
-        chip_core_error!(0x23)
+        crate::chip_core_error!(0x23)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_tlv_tag {
     () => {
-        chip_core_error!(0x24)
+        crate::chip_core_error!(0x24)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_unknown_implicit_tlv_tag {
     () => {
-        chip_core_error!(0x25)
+        crate::chip_core_error!(0x25)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_wrong_tlv_type {
     () => {
-        chip_core_error!(0x26)
+        crate::chip_core_error!(0x26)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_tlv_container_open {
     () => {
-        chip_core_error!(0x27)
+        crate::chip_core_error!(0x27)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_unexpected_tlv_element {
     () => {
-        chip_core_error!(0x2b)
+        crate::chip_core_error!(0x2b)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_not_implemented {
     () => {
-        chip_core_error!(0x2d)
+        crate::chip_core_error!(0x2d)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_argument {
     () => {
-        chip_core_error!(0x2f)
+        crate::chip_core_error!(0x2f)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_use_of_session_key {
     () => {
-        chip_core_error!(0x3b)
+        crate::chip_core_error!(0x3b)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_not_connected {
     () => {
-        chip_core_error!(0x48)
+        crate::chip_core_error!(0x48)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_ca_cert_not_found {
     () => {
-        chip_core_error!(0x4a)
+        crate::chip_core_error!(0x4a)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_cert_path_len_constraint_exceeded {
     () => {
-        chip_core_error!(0x4b)
+        crate::chip_core_error!(0x4b)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_cert_path_too_long {
     () => {
-        chip_core_error!(0x4c)
+        crate::chip_core_error!(0x4c)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_cert_usage_not_allowed {
     () => {
-        chip_core_error!(0x4d)
+        crate::chip_core_error!(0x4d)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_unsupported_cert_format {
     () => {
-        chip_core_error!(0x50)
+        crate::chip_core_error!(0x50)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_cert_not_found {
     () => {
-        chip_core_error!(0x53)
+        crate::chip_core_error!(0x53)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_cert_not_trusted {
     () => {
-        chip_core_error!(0x57)
+        crate::chip_core_error!(0x57)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_wrong_cert_dn {
     () => {
-        chip_core_error!(0x59)
+        crate::chip_core_error!(0x59)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_wrong_node_id {
     () => {
-        chip_core_error!(0x5c)
+        crate::chip_core_error!(0x5c)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_fabric_index {
     () => {
-        chip_core_error!(0x71)
+        crate::chip_core_error!(0x71)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_missing_secure_session {
     () => {
-        chip_core_error!(0x77)
+        crate::chip_core_error!(0x77)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_message_counter_exhausted {
     () => {
-        chip_core_error!(0x7d)
+        crate::chip_core_error!(0x7d)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_fabric_exists {
     () => {
-        chip_core_error!(0x7e)
+        crate::chip_core_error!(0x7e)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_wrong_encryption_type_from_peer {
     () => {
-        chip_core_error!(0x80)
+        crate::chip_core_error!(0x80)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_key_id {
     () => {
-        chip_core_error!(0x85)
+        crate::chip_core_error!(0x85)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_integer_value {
     () => {
-        chip_core_error!(0x8f)
+        crate::chip_core_error!(0x8f)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_wrong_cert_type {
     () => {
-        chip_core_error!(0x9d)
+        crate::chip_core_error!(0x9d)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_persisted_storage_failed {
     () => {
-        chip_core_error!(0x9f)
+        crate::chip_core_error!(0x9f)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_persisted_storage_value_not_found {
     () => {
-        chip_core_error!(0xa0)
+        crate::chip_core_error!(0xa0)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_version_mismatch {
     () => {
-        chip_core_error!(0xa7)
+        crate::chip_core_error!(0xa7)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_internal {
     () => {
-        chip_core_error!(0xac)
+        crate::chip_core_error!(0xac)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_end_point_pool_full {
     () => {
-        chip_core_error!(0xc1)
+        crate::chip_core_error!(0xc1)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_inbound_message_too_big {
     () => {
-        chip_core_error!(0xc2)
+        crate::chip_core_error!(0xc2)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_outbound_message_too_big {
     () => {
-        chip_core_error!(0xc3)
+        crate::chip_core_error!(0xc3)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_duplicate_message_received {
     () => {
-        chip_core_error!(0xc4)
+        crate::chip_core_error!(0xc4)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_invalid_public_key {
     () => {
-        chip_core_error!(0xc5)
+        crate::chip_core_error!(0xc5)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_fabric_mismatch_on_ica {
     () => {
-        chip_core_error!(0xc6)
+        crate::chip_core_error!(0xc6)
     };
 }
 
 #[macro_export]
 macro_rules! chip_error_not_found {
     () => {
-        chip_core_error!(0xd8)
+        crate::chip_core_error!(0xd8)
     };
 }
 

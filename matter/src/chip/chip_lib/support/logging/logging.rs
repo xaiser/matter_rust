@@ -10,8 +10,9 @@ use core::fmt;
 #[macro_export]
 macro_rules! chip_internal_log {
     ($mod:ident, $cat:ident, $msg: expr $(, $args: expr)*) => {
-        chip_internal_log_impl!($mod,
-            crate::chip::logging::LogCategory::from_str(concat!(stringify!(KLogCategory), stringify!($cat))).unwrap(),
+        crate::chip_internal_log_impl!($mod,
+            //crate::chip::logging::LogCategory::from_str(concat!(stringify!(KLogCategory), stringify!($cat))).unwrap(),
+            concat!(stringify!(KLogCategory), stringify!($cat)).parse().unwrap(),
             $msg $(, $args)*)
     };
 }
@@ -21,7 +22,8 @@ macro_rules! chip_internal_log_impl {
     ($mod:ident, $cat:expr, $msg: expr $(, $args: expr)*) => {
         if crate::chip::logging::is_category_enabled($cat) {
             crate::chip::logging::log(
-                crate::chip::logging::LogModule::from_str(concat!(stringify!(KLogModule), stringify!($mod))).unwrap(),
+                //crate::chip::logging::LogModule::from_str(concat!(stringify!(KLogModule), stringify!($mod))).unwrap(),
+                concat!(stringify!(KLogModule), stringify!($mod)).parse().unwrap(),
                 $cat,
                 format_args!($msg $(, $args)*));
         }
@@ -32,7 +34,7 @@ macro_rules! chip_internal_log_impl {
 #[macro_export]
 macro_rules! chip_log_error {
     ($mod:ident, $msg: expr $(, $args: expr)*) => {
-        chip_internal_log!($mod, Error, $msg $(, $args)*)
+        crate::chip_internal_log!($mod, Error, $msg $(, $args)*)
     };
 }
 
@@ -46,7 +48,7 @@ macro_rules! chip_log_error {
 #[macro_export]
 macro_rules! chip_log_progress {
     ($mod:ident, $msg: expr $(, $args: expr)*) => {
-        chip_internal_log!($mod, Progress, $msg $(, $args)*)
+        crate::chip_internal_log!($mod, Progress, $msg $(, $args)*)
     };
 }
 
@@ -60,7 +62,7 @@ macro_rules! chip_log_progress {
 #[macro_export]
 macro_rules! chip_log_detail {
     ($mod:ident, $msg: expr $(, $args: expr)*) => {
-        chip_internal_log!($mod, Detail, $msg $(, $args)*)
+        crate::chip_internal_log!($mod, Detail, $msg $(, $args)*)
     };
 }
 
@@ -74,7 +76,7 @@ macro_rules! chip_log_detail {
 #[macro_export]
 macro_rules! chip_log_automation {
     ($mod:ident, $msg: expr $(, $args: expr)*) => {
-        chip_internal_log!($mod, Automation, $msg $(, $args)*)
+        crate::chip_internal_log!($mod, Automation, $msg $(, $args)*)
     };
 }
 

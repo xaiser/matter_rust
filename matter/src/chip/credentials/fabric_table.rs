@@ -42,13 +42,11 @@ pub mod fabric_info {
         },
         CompressedFabricId, FabricId, NodeId, ScopedNodeId, VendorId,
     };
-    use crate::chip_core_error;
     use crate::chip_error_buffer_too_small;
     use crate::chip_error_internal;
     use crate::chip_error_invalid_argument;
     use crate::chip_error_key_not_found;
     use crate::chip_ok;
-    use crate::chip_sdk_error;
     use crate::tlv_estimate_struct_overhead;
     use crate::verify_or_return_error;
     use crate::verify_or_return_value;
@@ -1180,7 +1178,6 @@ mod fabric_table {
         system::system_clock::Seconds32,
         CompressedFabricId, FabricId, NodeId, VendorId,
     };
-    use crate::chip_core_error;
     use crate::chip_error_buffer_too_small;
     use crate::chip_error_end_of_tlv;
     use crate::chip_error_incorrect_state;
@@ -1199,7 +1196,6 @@ mod fabric_table {
     use crate::chip_error_invalid_public_key;
     use crate::chip_error_fabric_exists;
     use crate::chip_ok;
-    use crate::chip_sdk_error;
     use crate::chip_static_assert;
     use crate::matter_trace_scope;
     use crate::tlv_estimate_struct_overhead;
@@ -1209,8 +1205,6 @@ mod fabric_table {
     use crate::ChipError;
     use crate::ChipErrorResult;
 
-    use crate::chip_internal_log;
-    use crate::chip_internal_log_impl;
     use crate::chip_log_detail;
     use crate::chip_log_error;
     use crate::chip_log_progress;
@@ -1223,7 +1217,7 @@ mod fabric_table {
     };
     use core::{
         ptr::{self, NonNull},
-        str::{self, FromStr},
+        str,
         cell::Cell,
     };
 

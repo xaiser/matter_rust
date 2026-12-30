@@ -63,10 +63,8 @@ pub trait BufferReader<'a> {
 
 pub mod little_endian {
     use super::BufferReader;
-    use crate::chip_core_error;
     use crate::chip_error_buffer_too_small;
     use crate::chip_no_error;
-    use crate::chip_sdk_error;
     use crate::chip_static_assert;
     use crate::verify_or_return;
     use crate::ChipError;
@@ -283,10 +281,8 @@ pub mod little_endian {
 
 pub mod big_endian {
     use super::BufferReader;
-    use crate::chip_core_error;
     use crate::chip_error_buffer_too_small;
     use crate::chip_no_error;
-    use crate::chip_sdk_error;
     use crate::chip_static_assert;
     use crate::verify_or_return;
     use crate::ChipError;

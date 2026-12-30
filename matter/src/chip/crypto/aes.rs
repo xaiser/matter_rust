@@ -37,8 +37,6 @@ pub mod key_128 {
             },
         },
         ChipErrorResult, chip_ok, ChipError, 
-        chip_core_error,
-        chip_sdk_error,
         chip_error_internal,
         chip_error_invalid_argument,
         verify_or_return_error,

@@ -19,13 +19,11 @@ use crate::chip::CryptoRng;
 use crate::chip::{VendorId, FabricId, FabricIndex};
 use crate::chip_static_assert;
 
-use crate::chip_core_error;
 use crate::chip_error_buffer_too_small;
 use crate::chip_error_internal;
 use crate::chip_error_invalid_argument;
 use crate::chip_error_well_uninitialized;
 use crate::chip_ok;
-use crate::chip_sdk_error;
 use crate::ChipError;
 use crate::ChipErrorResult;
 

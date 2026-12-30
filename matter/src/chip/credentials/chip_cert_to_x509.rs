@@ -20,10 +20,7 @@ use crate::chip::{
     crypto::crypto_pal::hash_sha256,
 };
 
-use crate::chip_core_error;
 use crate::chip_ok;
-use crate::chip_sdk_error;
-//use crate::ChipError;
 use crate::ChipErrorResult;
 
 use crate::chip_error_end_of_tlv;

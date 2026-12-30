@@ -42,6 +42,7 @@ use crate::{
             system_layer::{Layer, TimerCallbackContext},
             LayerImpl,
         },
+        tracing,
     },
     verify_or_die,
     ChipErrorResult,
@@ -57,6 +58,8 @@ use crate::{
     chip_internal_log_impl,
     chip_log_error,
     chip_log_progress,
+
+    matter_log_metric,
 };
 
 #[cfg(feature="rmp_tickless_debug")]
@@ -763,10 +766,10 @@ impl ReliableMessageMgr {
                         (fabric_index, destination)
                     };
 
+                    let (session_logging_id, session_type) = session.with(|s: &Session| (s.session_id_for_logging(), s.get_session_type())).unwrap_or((0u16, session::SessionType::KUndefined));
                     if usize::from(send_count) == CHIP_CONFIG_RMP_DEFAULT_MAX_RETRANS {
                         // Make sure our exchange stays alive until we are done working with it.
                         let _ec_copy = entry.ec.clone();
-                        let (session_logging_id, session_type) = session.with(|s: &Session| (s.session_id_for_logging(), s.get_session_type())).unwrap_or((0u16, session::SessionType::KUndefined));
                         let _ = entry.ec.with(|ec: &ExchangeContext| { chip_log_error!(ExchangeManager,
                                 "<<{} [E:{} S:{} M:{}] ({}) Msg Retransmission to {}:{} failure (max retries:{})",
                                 send_count + 1, chip_log_value_exchange(ec), session_logging_id, message_counter, session_type, fabric_index,
@@ -791,7 +794,12 @@ impl ReliableMessageMgr {
                         return EntryAction::Release;
                     }
 
-
+                    entry.send_count += 1;
+                    let ec = entry.ec.with(|ec: &ExchangeContext| chip_log_value_exchange(ec)).unwrap_or("".into());
+                    chip_log_progress!(ExchangeManager,
+                        "<<{} [E:{} S:{} M:{}] ({}) Msg Retransmission to {}:{}",
+                        entry.send_count, ec, session_logging_id, message_counter, session_type, fabric_index, destination);
+                    matter_log_metric!(tracing::KMETRIC_DEVICE_RMP_RETRY_COUNT, entry.send_count);
                     return EntryAction::Send;
                 }) 
             }; // op
@@ -1404,7 +1412,7 @@ mod tests {
         let mut entry = RetransTableEntry::new(ec_handle);
         entry.retained_buf = msg;
 
-        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+        let _entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
 
         /*
         let mut session_update_delegate = mgr.m_session_update_delegate.clone();
@@ -1432,17 +1440,15 @@ mod tests {
         let mut entry = RetransTableEntry::new(ec_handle);
         entry.retained_buf = msg;
 
-        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+        let entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
         let entry_handle_clone = entry_handle.clone();
 
         let _entry_holder = entry_handle_clone.inner().try_borrow_mut();
-        let mut session_update_delegate = mgr.m_session_update_delegate.clone();
-        assert!(mgr.send_from_retrans_table(session_update_delegate.as_mut(), &mut entry_handle).is_err());
+        assert!(mgr.send_from_retrans_table(0).is_err());
 
         let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
     }
 
-    /*
     #[test]
     fn send_from_retrans_table_cannot_get_ec() {
         let mut mgr = ReliableMessageMgr::new();
@@ -1462,12 +1468,11 @@ mod tests {
         let mut entry = RetransTableEntry::new(ec_handle);
         entry.retained_buf = msg;
 
-        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+        let _entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
         {
             // must drop this before calling ec.close
             let _ec_holder = ec_copy.inner().try_borrow_mut();
-            let mut session_update_delegate = mgr.m_session_update_delegate.clone();
-            assert!(mgr.send_from_retrans_table(session_update_delegate.as_mut(), &mut entry_handle).is_err());
+            assert!(mgr.send_from_retrans_table(0).is_err());
         }
         let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
     }
@@ -1491,10 +1496,9 @@ mod tests {
         let mut entry = RetransTableEntry::new(ec_handle);
         entry.retained_buf = msg;
 
-        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+        let _entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
 
-        let mut session_update_delegate = mgr.m_session_update_delegate.clone();
-        assert!(!mgr.send_from_retrans_table(session_update_delegate.as_mut(), &mut entry_handle).is_ok());
+        assert!(!mgr.send_from_retrans_table(0).is_ok());
         let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
     }
 
@@ -1519,10 +1523,9 @@ mod tests {
         let mut entry = RetransTableEntry::new(ec_handle);
         entry.retained_buf = msg;
 
-        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+        let _entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
 
-        let mut session_update_delegate = mgr.m_session_update_delegate.clone();
-        assert!(!mgr.send_from_retrans_table(session_update_delegate.as_mut(), &mut entry_handle).is_ok());
+        assert!(!mgr.send_from_retrans_table(0).is_ok());
         let _ = ec_copy.with_mut(|ec: &mut ExchangeContext| ec.close());
     }
 
@@ -1544,10 +1547,11 @@ mod tests {
         let mut entry = RetransTableEntry::new(ec_handle);
         entry.retained_buf = msg;
 
-        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+        let _entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
 
         let _ = ctx.ec_mgr.init(None);
 
+        /*
         let _ = entry_handle.with(|entry: &RetransTableEntry| {
             let _ = entry.ec.with(|ec: &ExchangeContext| {
                 let ec_mgr = ec.get_exchange_mgr().expect("must get ec mgr");
@@ -1558,9 +1562,9 @@ mod tests {
                 }
             });
         });
+        */
 
-        let mut session_update_delegate = mgr.m_session_update_delegate.clone();
-        assert!(!mgr.send_from_retrans_table(session_update_delegate.as_mut(), &mut entry_handle).is_ok());
+        assert!(!mgr.send_from_retrans_table(0).is_ok());
         let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
     }
 
@@ -1586,13 +1590,11 @@ mod tests {
         let mut entry = RetransTableEntry::new(ec_handle);
         entry.retained_buf = msg;
 
-        let mut entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
+        let _entry_handle = mgr.m_retrans_table.create(entry).expect("cannot create entry");
 
         let _ = get_manager().fail_at_fault(InetFaultInjectionID::KFaultSend.into(), 0, 1);
 
-        let mut session_update_delegate = mgr.m_session_update_delegate.clone();
-        assert!(!mgr.send_from_retrans_table(session_update_delegate.as_mut(), &mut entry_handle).is_ok());
+        assert!(!mgr.send_from_retrans_table(0).is_ok());
         let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
     }
-    */
 } // end of tests
