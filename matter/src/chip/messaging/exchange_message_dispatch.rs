@@ -18,11 +18,6 @@ use crate::{
         protocols,
     },
     ChipErrorResult, chip_ok,
-    /*
-    chip_error_internal,
-    chip_core_error,
-    chip_sdk_error,
-    */
 };
 
 pub trait ExchangeMessageDispatch {
@@ -52,25 +47,121 @@ mod inner {
             },
         },
     };
+    use super::*;
 
-    #[derive(Clone, Copy)]
-    pub enum ExchangeMessageDispatch {
-        Ephemeral(EphemeralExchangeDispatch),
-        Application(ApplicationExchangeDispatch),
-    }
+    mod regular {
+        use super::*;
+        use super::super::*;
 
-    impl ExchangeMessageDispatch {
-        pub const fn new_application_exchange_dispatch() -> Self {
-            ExchangeMessageDispatch::Application(ApplicationExchangeDispatch::new())
+        macro_rules! call_on_all_variants {
+            ($self:expr, $method:ident $(, $args:expr)*) => {
+                match $self {
+                    ExchangeMessageDispatch::Ephemeral(e) => e.$method($($args),*),
+                    ExchangeMessageDispatch::Application(a) => a.$method($($args),*),
+                }
+            };
         }
 
-        pub const fn new_ephemeral_exchange_dispatch() -> Self {
-            ExchangeMessageDispatch::Ephemeral(EphemeralExchangeDispatch::new())
+        #[derive(Clone)]
+        pub enum ExchangeMessageDispatch {
+            Ephemeral(EphemeralExchangeDispatch),
+            Application(ApplicationExchangeDispatch),
+        }
+
+        impl ExchangeMessageDispatch {
+            pub const fn new_application_exchange_dispatch() -> Self {
+                ExchangeMessageDispatch::Application(ApplicationExchangeDispatch::new())
+            }
+
+            pub const fn new_ephemeral_exchange_dispatch() -> Self {
+                ExchangeMessageDispatch::Ephemeral(EphemeralExchangeDispatch::new())
+            }
+        }
+
+        impl super::super::ExchangeMessageDispatch for ExchangeMessageDispatch {
+            fn send_message(&mut self, session_manager: &mut dyn SessionManagerTrait, session: &SessionHandle, exchange_id: u16,
+                is_initiator: bool, reliable_message_context: &mut impl ReliableMessageContext, is_reliable_transmission: bool,
+                protocol: protocols::Id, msg_type: u8, message: PacketBufferHandle) -> ChipErrorResult
+            {
+                call_on_all_variants!(self, send_message, session_manager, session, exchange_id, is_initiator, 
+                    reliable_message_context, is_reliable_transmission, protocol, msg_type, message)
+            }
         }
     }
+
+    #[cfg(test)]
+    mod tester {
+        use super::*;
+        use super::super::*;
+
+        use super::super::ExchangeMessageDispatch as DispatchTrait;
+        use super::regular::ExchangeMessageDispatch as RegularDispatch;
+
+        use std::rc::Rc;
+        use std::cell::RefCell;
+
+        pub trait TesterExchangeMessageDispatch {
+            fn is_encryption_required(&self) -> bool {
+                true
+            }
+
+            fn send_message(&mut self, session_manager: &mut dyn SessionManagerTrait, session: &SessionHandle, exchange_id: u16,
+                is_initiator: bool, reliable_message_context: &mut dyn ReliableMessageContext, is_reliable_transmission: bool,
+                protocol: protocols::Id, msg_type: u8, message: PacketBufferHandle) -> ChipErrorResult;
+
+            fn is_reliable_transmission_allowed(&self) -> bool {
+                true
+            }
+
+            fn message_permitted(&self, _protocol: protocols::Id, _the_type: u8) -> bool {
+                true
+            }
+        }
+
+        #[derive(Clone)]
+        pub enum ExchangeMessageDispatch {
+            Regular(RegularDispatch),
+            Tester(Rc<RefCell<dyn TesterExchangeMessageDispatch>>),
+        }
+
+        impl ExchangeMessageDispatch {
+            pub const fn new_application_exchange_dispatch() -> Self {
+                ExchangeMessageDispatch::Regular(RegularDispatch::new_application_exchange_dispatch())
+            }
+
+            pub const fn new_ephemeral_exchange_dispatch() -> Self {
+                ExchangeMessageDispatch::Regular(RegularDispatch::new_ephemeral_exchange_dispatch())
+            }
+        }
+
+        impl DispatchTrait for ExchangeMessageDispatch {
+            fn send_message(&mut self, session_manager: &mut dyn SessionManagerTrait, session: &SessionHandle, exchange_id: u16,
+                is_initiator: bool, reliable_message_context: &mut impl ReliableMessageContext, is_reliable_transmission: bool,
+                protocol: protocols::Id, msg_type: u8, message: PacketBufferHandle) -> ChipErrorResult
+            {
+                match self {
+                    ExchangeMessageDispatch::Regular(r) => {
+                        r.send_message(session_manager, session, exchange_id, is_initiator, reliable_message_context,
+                            is_reliable_transmission, protocol, msg_type, message)
+                    },
+                    ExchangeMessageDispatch::Tester(t) => {
+                        t.borrow_mut().send_message(session_manager, session, exchange_id, is_initiator, reliable_message_context,
+                            is_reliable_transmission, protocol, msg_type, message)
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(not(test))]
+    pub use regular::ExchangeMessageDispatch as ExchangeMessageDispatch;
+
+    #[cfg(test)]
+    pub use tester::ExchangeMessageDispatch as ExchangeMessageDispatch;
 }
 
-#[derive(Clone, Copy)]
+
+#[derive(Clone)]
 pub struct ExchangeMessageDispatchHandle {
     dispatch: inner::ExchangeMessageDispatch,
 }

@@ -802,7 +802,7 @@ impl ReliableMessageMgr {
                             self.m_retrans_table.release_at_index(i);
                         },
                         EntryAction::Send => {
-                            self.send_from_retrans_table(i);
+                            let _ = self.send_from_retrans_table(i);
                         },
                         EntryAction::Noop => {}
                     }
@@ -1546,19 +1546,6 @@ mod tests {
 
         let _ = ctx.ec_mgr.init(None);
 
-        /*
-        let _ = entry_handle.with(|entry: &RetransTableEntry| {
-            let _ = entry.ec.with(|ec: &ExchangeContext| {
-                let ec_mgr = ec.get_exchange_mgr().expect("must get ec mgr");
-                unsafe {
-                    assert!(core::ptr::eq(ec_mgr.as_ptr(), addr_of!(ctx.ec_mgr)));
-                    let s_mgr = ec_mgr.as_ref().get_session_manager();
-                    println!("s mgr {}", s_mgr.is_some());
-                }
-            });
-        });
-        */
-
         assert!(!mgr.send_from_retrans_table(0).is_ok());
         let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
     }
@@ -1592,4 +1579,75 @@ mod tests {
         assert!(!mgr.send_from_retrans_table(0).is_ok());
         let _ = ec_to_close.with_mut(|ec: &mut ExchangeContext| ec.close());
     }
+
+    mod execute_actions_tests {
+        use super::*;
+        use super::super::*;
+        use crate::{
+            chip::{
+                messaging::{
+                    exchange_message_dispatch::ExchangeMessageDispatch,
+                },
+                transport::{
+                    session_mgr::SessionManagerTrait,
+                },
+                protocols,
+                system::{
+                    system_packet_buffer::PacketBufferHandle,
+                },
+            },
+        };
+
+
+        pub struct TestDispatch {
+            pub len: usize,
+            pub exchange_id: u16,
+            pub first: Option<u8>,
+            pub is_ok: bool,
+            pub is_reliable_trans_requested: bool,
+        }
+
+        impl TestDispatch {
+            pub const fn new() -> Self {
+                Self {
+                    len: 0,
+                    exchange_id: 0,
+                    first: None,
+                    is_ok: true,
+                    is_reliable_trans_requested: false,
+                }
+            }
+        }
+
+        impl ExchangeMessageDispatch for TestDispatch {
+            fn send_message(&mut self, _session_manager: &mut dyn SessionManagerTrait, _session: &SessionHandle, exchange_id: u16,
+                _is_initiator: bool, _eliable_message_context: &mut impl ReliableMessageContext, is_reliable_transmission: bool,
+                _rotocol: protocols::Id, _sg_type: u8, message: PacketBufferHandle) -> ChipErrorResult
+            {
+                self.len = message.data_len() as _;
+                self.exchange_id = exchange_id;
+                self.first = message.as_slice().get(0).copied();
+                self.is_reliable_trans_requested = is_reliable_transmission;
+
+                if self.is_ok {
+                    return chip_ok!();
+                }
+
+                Err(chip_error_internal!())
+            }
+        }
+
+        #[test]
+        fn execute_actions_send_standalone_ack_successfully() {
+            let mut mgr = ReliableMessageMgr::new();
+            setup_exchange_open!(ctx, ec_handle);
+
+            let session_handle = ec_handle.with(|ec: &ExchangeContext| ec.get_session_handle()).expect("must have a session handle");
+
+            // test message dispatch
+            let mut dispatch = TestDispatch::new();
+
+            let _ = ec_handle.with_mut(|ec: &mut ExchangeContext| ec.close());
+        }
+    } // end of execute_actions_tests
 } // end of tests
