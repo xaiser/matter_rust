@@ -1586,18 +1586,114 @@ mod tests {
         use crate::{
             chip::{
                 messaging::{
-                    exchange_message_dispatch::ExchangeMessageDispatch,
+                    exchange_message_dispatch::{TesterExchangeMessageDispatch, ExchangeMessageDispatchHandle},
+                    exchange_delegate::{ExchangeDelegate, ExchangeDelegateTrait},
                 },
                 transport::{
+                    raw::{
+                        message_header::PayloadHeader,
+                    },
+                    session::{
+                        SharedSession,
+                    },
                     session_mgr::SessionManagerTrait,
                 },
                 protocols,
                 system::{
+                    system_layer::{Layer, TimerCallbackContext, TimerCompleteCallback},
                     system_packet_buffer::PacketBufferHandle,
                 },
+                FabricIndex, ScopedNodeId,
             },
         };
 
+        use std::{
+            rc::Rc,
+            cell::RefCell,
+        };
+
+        use core::ptr::null_mut;
+        use core::sync::atomic::{Ordering, AtomicUsize, AtomicU8, AtomicU32};
+
+        macro_rules! setup_ec_delegate{
+            ($delegate:ident, $dispatch:ident) => {
+                static CLOSE_CALLS: AtomicUsize = AtomicUsize::new(0);
+                static TIMEOUT_CALLS: AtomicUsize = AtomicUsize::new(0);
+                static MESSAGE_TYPE: AtomicU8 = AtomicU8::new(0);
+                static ACK_COUNTER: AtomicU32 = AtomicU32::new(0);
+                let $delegate = MockDelegate::new(&CLOSE_CALLS, &TIMEOUT_CALLS, &MESSAGE_TYPE, Some(&ACK_COUNTER), $dispatch.clone());
+            };
+        }
+
+        struct MockSystemLayer {
+            pub ec: TimerCallbackContext,
+        }
+
+        impl MockSystemLayer {
+            pub fn new() -> Self {
+                Self {
+                    ec: null_mut(),
+                }
+            }
+        }
+
+        impl Layer for MockSystemLayer {
+
+            fn init(&mut self) -> ChipErrorResult {
+                self.ec = null_mut();
+                chip_ok!()
+            }
+
+            fn shutdown(&mut self) {}
+
+            fn is_initialized(&self) -> bool { true }
+
+            fn start_timer(&mut self, _delay: Timeout, _complete: TimerCompleteCallback, app_state: TimerCallbackContext) {
+                self.ec = app_state;
+            }
+
+            fn cancel_timer(&mut self, _complete: TimerCompleteCallback, _app_state: TimerCallbackContext) {
+                self.ec = null_mut();
+            }
+        }
+
+        struct MockSessionMgr {
+            pub system_layer: MockSystemLayer,
+        }
+
+        impl MockSessionMgr {
+            pub fn new() -> Self {
+                Self {
+                    system_layer: MockSystemLayer::new(),
+                }
+            }
+        }
+
+        impl SessionManagerTrait for MockSessionMgr {
+            fn fabric_removed(&mut self, _fabric_index: FabricIndex) {}
+
+            fn for_each_matching_session(&mut self, _node: &ScopedNodeId, _f: &mut dyn FnMut(&SharedSession)) {}
+
+            fn for_each_matching_session_const(&self, _node: &ScopedNodeId, _f: &mut dyn FnMut(&SharedSession)) {}
+
+            fn for_each_matching_fabric_index_session(&mut self, _fabric_index: FabricIndex, _f: &mut dyn FnMut(&SharedSession)) {}
+
+            fn for_each_matching_fabric_index_session_const(&self, _fabric_index: FabricIndex, _f: &mut dyn FnMut(&SharedSession)) {}
+
+            fn for_each_matching_session_on_logical_fabric(&mut self, _node: &ScopedNodeId, _f: &mut dyn FnMut(&SharedSession)) -> ChipErrorResult { chip_ok!() }
+
+            fn for_each_matching_session_on_logical_fabric_const(&self, _node: &ScopedNodeId, _f: &mut dyn FnMut(&SharedSession)) -> ChipErrorResult { chip_ok!() }
+
+            fn for_each_matching_fabric_index_session_on_logical_fabric(&mut self, _fabric_index: FabricIndex, _f: &mut dyn FnMut(&SharedSession)) -> ChipErrorResult { chip_ok!() }
+
+            fn for_each_matching_fabric_index_session_on_logical_fabric_const(&self, _fabric_index: FabricIndex, _f: &mut dyn FnMut(&SharedSession)) -> ChipErrorResult { chip_ok!() }
+
+            fn system_layer(&mut self) -> Option<&mut dyn Layer> { Some(&mut self.system_layer as _) }
+
+            fn expire_all_sessions_for_fabric(&mut self, _fabric_index: FabricIndex) { }
+
+            fn send_prepared_message(&self, _session_handle: &SessionHandle, _prepared_message: &EncryptedPacketBufferHandle) -> ChipErrorResult { chip_ok!() }
+        }
 
         pub struct TestDispatch {
             pub len: usize,
@@ -1605,6 +1701,7 @@ mod tests {
             pub first: Option<u8>,
             pub is_ok: bool,
             pub is_reliable_trans_requested: bool,
+            pub msg_type: u8,
         }
 
         impl TestDispatch {
@@ -1615,25 +1712,81 @@ mod tests {
                     first: None,
                     is_ok: true,
                     is_reliable_trans_requested: false,
+                    msg_type: 0,
                 }
             }
         }
 
-        impl ExchangeMessageDispatch for TestDispatch {
+        impl TesterExchangeMessageDispatch for TestDispatch {
             fn send_message(&mut self, _session_manager: &mut dyn SessionManagerTrait, _session: &SessionHandle, exchange_id: u16,
-                _is_initiator: bool, _eliable_message_context: &mut impl ReliableMessageContext, is_reliable_transmission: bool,
-                _rotocol: protocols::Id, _sg_type: u8, message: PacketBufferHandle) -> ChipErrorResult
+                _is_initiator: bool, _eliable_message_context: &mut dyn ReliableMessageContext, is_reliable_transmission: bool,
+                _rotocol: protocols::Id, msg_type: u8, message: PacketBufferHandle) -> ChipErrorResult
             {
                 self.len = message.data_len() as _;
                 self.exchange_id = exchange_id;
                 self.first = message.as_slice().get(0).copied();
                 self.is_reliable_trans_requested = is_reliable_transmission;
+                self.msg_type = msg_type;
 
                 if self.is_ok {
                     return chip_ok!();
                 }
 
                 Err(chip_error_internal!())
+            }
+        }
+
+        struct MockDelegate<'a> {
+            pub on_exchange_closing_calls: &'a AtomicUsize,
+            pub on_response_timeout_calls: &'a AtomicUsize,
+            pub message_type: &'a AtomicU8,
+            pub ack_counter: Option<&'a AtomicU32>,
+            pub dispatch: Rc<RefCell<TestDispatch>>,
+        }
+
+        impl<'a> MockDelegate<'a> {
+            pub const fn new(on_exchange_closing_calls: &'a AtomicUsize, on_response_timeout_calls: &'a AtomicUsize,
+                message_type: &'a AtomicU8, ack_counter: Option<&'a AtomicU32>, dispatch: Rc<RefCell<TestDispatch>>) -> Self {
+                Self {
+                    on_exchange_closing_calls,
+                    on_response_timeout_calls,
+                    message_type,
+                    ack_counter,
+                    dispatch,
+                }
+            }
+        }
+
+        impl ExchangeDelegateTrait for MockDelegate<'_> {
+            fn on_message_received(&mut self, _ec: *mut ExchangeContext, payload_header: &PayloadHeader, _payload: PacketBufferHandle) -> ChipErrorResult {
+                if self.ack_counter.is_none() {
+                    return Err(chip_error_incorrect_state!());
+                }
+
+                self.message_type.store(payload_header.get_message_type(), Ordering::Relaxed);
+                if let Some(c) = payload_header.get_ack_message_counter() 
+                 && let Some(ac) = self.ack_counter
+                {
+                    ac.store(*c, Ordering::Relaxed);
+                } else {
+                    self.ack_counter = None;
+                }
+
+                chip_ok!()
+            }
+
+            fn on_response_timeout(&mut self, _ec: *mut ExchangeContext) {
+                //self.on_response_timeout_calls += 1;
+                self.on_response_timeout_calls.fetch_add(1, Ordering::Relaxed);
+            }
+
+            fn on_exchange_closing(&mut self, _ec: *mut ExchangeContext) {
+                //self.on_exchange_closing_calls += 1;
+                self.on_exchange_closing_calls.fetch_add(1, Ordering::Relaxed);
+            }
+
+            fn get_message_dispatch(&self) -> ExchangeMessageDispatchHandle {
+                ExchangeMessageDispatchHandle::new_tester_dispatch(self.dispatch.clone())
             }
         }
 
@@ -1645,9 +1798,40 @@ mod tests {
             let session_handle = ec_handle.with(|ec: &ExchangeContext| ec.get_session_handle()).expect("must have a session handle");
 
             // test message dispatch
-            let mut dispatch = TestDispatch::new();
+            let mut dispatch = Rc::new(RefCell::new(TestDispatch::new()));
 
+            // delegate
+            setup_ec_delegate!(delegate, dispatch);
+
+            let test_exchange_id = 0x2u16;
+
+            // new ec with test dispatch
+            let mut test_ec_handle = try_new_handle_with(
+                addr_of_mut!(ctx.ec_alloactor),
+                Some(NonNull::from_ref(&ctx.ec_mgr)),
+                test_exchange_id,
+                session_handle,
+                false,
+                Some(ExchangeDelegate::new_test(delegate)),
+                false,
+            ).expect("test ec handle must have enough memory space");
+
+            // setup to ensure ec would send ack
+            assert!(test_ec_handle.with_mut(|ec: &mut ExchangeContext| {
+                ec.set_ack_pending(true);
+                // must <= now
+                ec.base_mut().m_next_ack_time = crate::chip::system::system_clock::get_monotonic_timestamp();
+            }).is_ok());
+
+            assert!(mgr.m_context_pool.add(test_ec_handle.weak()).is_ok());
+            mgr.execute_actions();
+
+            // must be ack
+            assert!(dispatch.try_borrow().is_ok_and(|d| d.exchange_id == test_exchange_id && 
+                    d.msg_type == protocols::secure_channel::MsgType::StandaloneAck.into()));
+            
             let _ = ec_handle.with_mut(|ec: &mut ExchangeContext| ec.close());
+            let _ = test_ec_handle.with_mut(|ec: &mut ExchangeContext| ec.close());
         }
     } // end of execute_actions_tests
 } // end of tests

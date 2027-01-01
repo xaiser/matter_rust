@@ -20,6 +20,12 @@ use crate::{
     ChipErrorResult, chip_ok,
 };
 
+#[cfg(test)]
+use std::{
+    rc::Rc,
+    cell::RefCell,
+};
+
 pub trait ExchangeMessageDispatch {
     fn is_encryption_required(&self) -> bool {
         true
@@ -37,6 +43,9 @@ pub trait ExchangeMessageDispatch {
         true
     }
 }
+
+#[cfg(test)]
+pub use inner::tester::TesterExchangeMessageDispatch;
 
 mod inner {
     use crate::{
@@ -90,7 +99,7 @@ mod inner {
     }
 
     #[cfg(test)]
-    mod tester {
+    pub mod tester {
         use super::*;
         use super::super::*;
 
@@ -132,6 +141,10 @@ mod inner {
             pub const fn new_ephemeral_exchange_dispatch() -> Self {
                 ExchangeMessageDispatch::Regular(RegularDispatch::new_ephemeral_exchange_dispatch())
             }
+
+            pub fn new_tester_dispatch(tester: Rc<RefCell<dyn TesterExchangeMessageDispatch>>) -> Self {
+                ExchangeMessageDispatch::Tester(tester)
+            }
         }
 
         impl DispatchTrait for ExchangeMessageDispatch {
@@ -157,7 +170,7 @@ mod inner {
     pub use regular::ExchangeMessageDispatch as ExchangeMessageDispatch;
 
     #[cfg(test)]
-    pub use tester::ExchangeMessageDispatch as ExchangeMessageDispatch;
+    pub use {tester::ExchangeMessageDispatch as ExchangeMessageDispatch, tester::TesterExchangeMessageDispatch};
 }
 
 
@@ -178,13 +191,21 @@ impl ExchangeMessageDispatchHandle {
             dispatch: inner::ExchangeMessageDispatch::new_ephemeral_exchange_dispatch(),
         }
     }
+
+    #[cfg(test)]
+    pub fn new_tester_dispatch(tester: Rc<RefCell<dyn TesterExchangeMessageDispatch>>) -> Self {
+        Self {
+            dispatch: inner::ExchangeMessageDispatch::new_tester_dispatch(tester),
+        }
+    }
 }
 
 impl ExchangeMessageDispatch for ExchangeMessageDispatchHandle {
-    fn send_message(&mut self, _session_manager: &mut dyn SessionManagerTrait, _session: &SessionHandle, _exchange_id: u16,
-        _is_initiator: bool, _reliable_message_context: &mut impl ReliableMessageContext, _is_reliable_transmission: bool,
-        _protocol: protocols::Id, _msg_type: u8, _message: PacketBufferHandle) -> ChipErrorResult
+    fn send_message(&mut self, session_manager: &mut dyn SessionManagerTrait, session: &SessionHandle, exchange_id: u16,
+        is_initiator: bool, reliable_message_context: &mut impl ReliableMessageContext, is_reliable_transmission: bool,
+        protocol: protocols::Id, msg_type: u8, message: PacketBufferHandle) -> ChipErrorResult
     {
-        chip_ok!()
+        self.dispatch.send_message(session_manager, session, exchange_id, is_initiator, reliable_message_context, is_reliable_transmission,
+            protocol, msg_type, message)
     }
 }
